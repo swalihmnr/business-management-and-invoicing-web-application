@@ -1,18 +1,8 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import {
-  TrendingUp,
-  DollarSign,
-  Package,
-  Layers,
-  Users,
-  AlertCircle,
-  CreditCard,
-  Boxes,
-  FileSpreadsheet,
-} from 'lucide-react';
 import { DateRangeFilter } from '../../components/reports/DateRangeFilter';
 import type { ReportFilter } from '../../api/reports.api';
+import '../../styles/reports.css';
 
 export interface ReportsContextType {
   filter: ReportFilter;
@@ -20,14 +10,14 @@ export interface ReportsContextType {
 }
 
 const navTabs = [
-  { path: '/reports/sales', label: 'Sales Summary', icon: TrendingUp },
-  { path: '/reports/profit', label: 'Profit & Margins', icon: DollarSign },
-  { path: '/reports/products', label: 'Product Sales', icon: Package },
-  { path: '/reports/categories', label: 'Categories', icon: Layers },
-  { path: '/reports/customers', label: 'Customer Revenue', icon: Users },
-  { path: '/reports/receivables', label: 'Receivables & Aging', icon: AlertCircle },
-  { path: '/reports/payments', label: 'Payment Collections', icon: CreditCard },
-  { path: '/reports/inventory', label: 'Inventory Valuation', icon: Boxes },
+  { path: '/reports/sales', label: 'Sales' },
+  { path: '/reports/profit', label: 'Profit & Margins' },
+  { path: '/reports/products', label: 'Products' },
+  { path: '/reports/categories', label: 'Categories' },
+  { path: '/reports/customers', label: 'Customers' },
+  { path: '/reports/receivables', label: 'Receivables' },
+  { path: '/reports/payments', label: 'Payments' },
+  { path: '/reports/inventory', label: 'Inventory' },
 ];
 
 export const ReportsLayout: React.FC = () => {
@@ -37,85 +27,72 @@ export const ReportsLayout: React.FC = () => {
 
   const location = useLocation();
   const hideDateFilter = location.pathname.includes('/inventory') || location.pathname.includes('/receivables');
+  const currentTab = navTabs.find((t) => location.pathname === t.path) || navTabs[0];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      {/* Page Title & Intro */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.25rem' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '36px',
-                height: '36px',
-                borderRadius: 'var(--radius-md)',
-                backgroundColor: 'rgba(99, 102, 241, 0.15)',
-                color: 'var(--primary-500)',
-              }}
-            >
-              <FileSpreadsheet size={20} />
-            </div>
-            <h1 style={{ fontSize: '1.75rem', fontWeight: 700, margin: 0 }}>Business Intelligence & Reports</h1>
-          </div>
-          <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-            Real-time analytics, profit margins, sales velocity, accounts receivable aging, and inventory valuation
-          </p>
-        </div>
+    <div className="reports-container" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%' }}>
+      {/* Top Header Row */}
+      <div
+        className="reports-header-row"
+        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}
+      >
+        <h1
+          className="reports-title"
+          style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+        >
+          <span>Reports</span>
+          <span style={{ fontSize: '0.85rem', fontWeight: 400, color: 'var(--text-muted)' }}>/</span>
+          <span style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+            {currentTab.label}
+          </span>
+        </h1>
+
+        {!hideDateFilter && (
+          <DateRangeFilter filter={filter} onChange={setFilter} />
+        )}
       </div>
 
-      {/* Date Range Filter Strip (applicable to time-based reports) */}
-      {!hideDateFilter && (
-        <DateRangeFilter filter={filter} onChange={setFilter} />
-      )}
-
-      {/* Report Navigation Tabs */}
-      <div
+      {/* Flat Tab Navigation */}
+      <nav
+        className="reports-flat-tabs"
         style={{
           display: 'flex',
-          gap: '0.5rem',
-          overflowX: 'auto',
-          paddingBottom: '0.25rem',
+          gap: '0.25rem',
           borderBottom: '1px solid var(--border-subtle)',
+          overflowX: 'auto',
+          paddingBottom: 0,
         }}
       >
         {navTabs.map((tab) => {
-          const Icon = tab.icon;
           const isActive = location.pathname === tab.path;
-
           return (
             <NavLink
               key={tab.path}
               to={tab.path}
+              className={`reports-flat-tab-item ${isActive ? 'active' : ''}`}
               style={{
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.65rem 1rem',
-                fontSize: '0.875rem',
+                gap: '0.4rem',
+                padding: '0.5rem 0.85rem',
+                fontSize: '0.825rem',
                 fontWeight: isActive ? 600 : 500,
                 color: isActive ? 'var(--primary-500)' : 'var(--text-secondary)',
-                backgroundColor: isActive ? 'rgba(99, 102, 241, 0.08)' : 'transparent',
-                borderRadius: 'var(--radius-md)',
-                borderBottom: isActive ? '2px solid var(--primary-500)' : '2px solid transparent',
                 textDecoration: 'none',
                 whiteSpace: 'nowrap',
-                transition: 'all 0.15s ease',
+                borderBottom: isActive ? '2px solid var(--primary-500)' : '2px solid transparent',
+                marginBottom: '-1px',
+                transition: 'all 0.12s ease',
               }}
             >
-              <Icon size={16} />
-              <span>{tab.label}</span>
+              {tab.label}
             </NavLink>
           );
         })}
-      </div>
+      </nav>
 
-      {/* Nested Report Content */}
-      <div>
-        <Outlet context={{ filter, setFilter }} />
-      </div>
+      {/* Report Content */}
+      <Outlet context={{ filter, setFilter }} />
     </div>
   );
 };

@@ -1,175 +1,152 @@
+/* ── Full-height shell ─────────────────────── */
 .container {
   display: flex;
+  flex-direction: column;
   min-height: 100vh;
   background-color: var(--bg-app);
 }
 
-/* Sidebar (Desktop) */
-.sidebar {
-  width: var(--sidebar-width);
-  background-color: var(--bg-surface);
-  border-right: 1px solid var(--border-subtle);
+/* ── Top toolbar (Simple Invoice style) ──── */
+.toolbar {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
   display: flex;
-  flex-direction: column;
-  position: fixed;
+  align-items: stretch;
+  position: sticky;
   top: 0;
-  bottom: 0;
-  left: 0;
   z-index: 40;
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: var(--shadow-sm);
 }
 
+/* Brand section inside toolbar */
 .brand {
-  height: var(--topbar-height);
-  padding: 0 var(--space-6);
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  border-bottom: 1px solid var(--border-subtle);
+  gap: 0.55rem;
+  padding: 0 1.25rem;
+  border-right: 1px solid var(--border-subtle);
+  min-width: 160px;
 }
 
 .brandIcon {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--radius-md);
   background: linear-gradient(135deg, var(--primary-500), var(--primary-700));
   display: flex;
   align-items: center;
   justify-content: center;
   color: #fff;
+  flex-shrink: 0;
   box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
 }
 
 .brandName {
-  font-size: 1.15rem;
+  font-size: 1rem;
   font-weight: 700;
   color: var(--text-primary);
   letter-spacing: -0.02em;
+  line-height: 1.1;
 }
 
-.nav {
+/* Nav items inside toolbar */
+.toolbarNav {
+  display: flex;
+  align-items: stretch;
   flex: 1;
-  padding: var(--space-4) var(--space-3);
+  overflow-x: auto;
+}
+
+.navBtn {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  overflow-y: auto;
-}
-
-.navItem {
-  display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: 0.65rem var(--space-4);
-  border-radius: var(--radius-md);
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.55rem 1.1rem;
+  border-right: 1px solid var(--border-subtle);
   color: var(--text-secondary);
-  font-weight: 500;
-  font-size: 0.925rem;
-  transition: all 0.15s ease;
-}
-
-.navItem:hover {
-  background-color: var(--bg-card);
-  color: var(--text-primary);
-}
-
-.navItemActive {
-  background: linear-gradient(90deg, rgba(99, 102, 241, 0.15), rgba(99, 102, 241, 0.05));
-  color: var(--primary-400);
-  border-left: 3px solid var(--primary-500);
+  font-size: 0.72rem;
   font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.13s, color 0.13s;
+  white-space: nowrap;
+  min-width: 80px;
+  letter-spacing: 0.01em;
 }
 
-.sidebarFooter {
-  padding: var(--space-4);
-  border-top: 1px solid var(--border-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-/* Main Area */
-.mainWrapper {
-  flex: 1;
-  margin-left: var(--sidebar-width);
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-  transition: margin-left 0.25s ease;
-}
-
-/* TopBar */
-.topbar {
-  height: var(--topbar-height);
-  background-color: var(--topbar-bg);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--border-subtle);
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 var(--space-8);
-}
-
-.menuButton {
-  display: none;
-  color: var(--text-secondary);
-  padding: var(--space-2);
-  border-radius: var(--radius-md);
-}
-
-.menuButton:hover {
-  background-color: var(--bg-card);
+.navBtn:hover {
+  background: var(--bg-card);
   color: var(--text-primary);
 }
 
+.navBtnActive {
+  background: color-mix(in srgb, var(--primary-500) 12%, transparent);
+  color: var(--primary-400);
+  border-bottom: 2px solid var(--primary-500);
+}
+
+.navBtnIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.navBtnActive .navBtnIcon {
+  background: color-mix(in srgb, var(--primary-500) 18%, transparent);
+  border-color: color-mix(in srgb, var(--primary-500) 30%, transparent);
+}
+
+/* Toolbar right actions */
+.toolbarRight {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 1rem;
+  border-left: 1px solid var(--border-subtle);
+  margin-left: auto;
+}
+
+/* Main content area */
 .content {
   flex: 1;
-  padding: var(--space-8);
-  max-width: 1400px;
+  padding: 1.5rem 2rem;
+  max-width: 1600px;
   width: 100%;
   margin: 0 auto;
+  box-sizing: border-box;
 }
 
-/* Backdrop for Mobile */
-.backdrop {
-  display: none;
-  position: fixed;
-  inset: 0;
-  background-color: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(4px);
-  z-index: 35;
+/* ── Legacy stubs (keep existing refs happy) ── */
+.mainWrapper { flex: 1; display: flex; flex-direction: column; }
+.topbar { display: none; }
+.sidebar { display: none; }
+.nav { display: none; }
+.navItem { display: none; }
+.navItemActive { display: none; }
+.sidebarFooter { display: none; }
+.menuButton { display: none; }
+.backdrop { display: none; }
+.backdropVisible { display: none; }
+.sidebarOpen { display: none; }
+.cardHeader { display: none; }
+.cardTitle { display: none; }
+
+/* ── Responsive ─────────────────────────────── */
+@media (max-width: 900px) {
+  .brand { min-width: 0; padding: 0 0.75rem; }
+  .brandName { display: none; }
+  .navBtn { padding: 0.55rem 0.65rem; min-width: 60px; font-size: 0.65rem; }
+  .content { padding: 1rem; }
 }
 
-/* Responsive adjustments */
-@media (max-width: 1024px) {
-  .sidebar {
-    transform: translateX(-100%);
-  }
-
-  .sidebarOpen {
-    transform: translateX(0);
-  }
-
-  .mainWrapper {
-    margin-left: 0;
-  }
-
-  .menuButton {
-    display: flex;
-  }
-
-  .backdropVisible {
-    display: block;
-  }
-
-  .content {
-    padding: var(--space-4);
-  }
-
-  .topbar {
-    padding: 0 var(--space-4);
-  }
+@media (max-width: 600px) {
+  .navBtn span { display: none; }
+  .navBtn { min-width: 48px; padding: 0.5rem; }
 }

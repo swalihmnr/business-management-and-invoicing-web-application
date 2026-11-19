@@ -1,20 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Package, TrendingUp, DollarSign, Award } from 'lucide-react';
 import {
   ResponsiveContainer,
   BarChart,
   Bar,
   XAxis,
   YAxis,
-  CartesianGrid,
   Tooltip,
 } from 'recharts';
 import type { ReportsContextType } from './ReportsLayout';
 import { fetchProductReport, type ProductReportItem } from '../../api/reports.api';
 import { ReportKPICard } from '../../components/reports/ReportKPICard';
 import { ReportTable, type Column } from '../../components/reports/ReportTable';
-import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 
 export const ProductsReport: React.FC = () => {
@@ -45,21 +42,19 @@ export const ProductsReport: React.FC = () => {
   const totalProfit = data.reduce((s, i) => s + i.profit, 0);
   const topProduct = data[0];
 
-  // Top 8 products for chart
-  const topProductsChart = data.slice(0, 8).map((p) => ({
-    name: p.name.length > 18 ? p.name.slice(0, 16) + '...' : p.name,
+  const topProductsChart = data.slice(0, 6).map((p) => ({
+    name: p.name.length > 12 ? p.name.slice(0, 10) + '…' : p.name,
     revenue: p.revenue,
-    units: p.unitsSold,
   }));
 
   const columns: Column<ProductReportItem>[] = [
     {
       key: 'name',
-      header: 'Product Name',
+      header: 'Product',
       render: (row) => (
         <div>
-          <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{row.name}</div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{row.sku}</div>
+          <div style={{ fontWeight: 600 }}>{row.name}</div>
+          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{row.sku}</div>
         </div>
       ),
     },
@@ -70,9 +65,9 @@ export const ProductsReport: React.FC = () => {
     },
     {
       key: 'unitsSold',
-      header: 'Units Sold',
+      header: 'Units',
       align: 'right',
-      render: (row) => <span style={{ fontWeight: 600 }}>{row.unitsSold}</span>,
+      render: (row) => row.unitsSold,
     },
     {
       key: 'revenue',
@@ -86,13 +81,13 @@ export const ProductsReport: React.FC = () => {
     },
     {
       key: 'cost',
-      header: 'Cost (COGS)',
+      header: 'Cost',
       align: 'right',
       render: (row) => formatCurrency(row.cost),
     },
     {
       key: 'profit',
-      header: 'Gross Profit',
+      header: 'Profit',
       align: 'right',
       render: (row) => (
         <span style={{ fontWeight: 600, color: row.profit >= 0 ? 'var(--success)' : 'var(--danger)' }}>
@@ -109,63 +104,55 @@ export const ProductsReport: React.FC = () => {
   ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      {/* Metric Cards */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      {/* Stat Strip */}
       <div
+        className="reports-stat-strip"
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: '1rem',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+          gap: '1px',
+          background: 'var(--border-subtle)',
+          border: '1px solid var(--border-subtle)',
+          borderRadius: 'var(--radius-md)',
+          overflow: 'hidden',
         }}
       >
         <ReportKPICard
-          title="Product Sales Revenue"
+          title="Revenue"
           value={formatCurrency(totalRevenue)}
-          subtitle="Cumulative items turnover"
-          icon={TrendingUp}
-          variant="primary"
+          subtitle="Catalog sales"
         />
         <ReportKPICard
-          title="Total Units Sold"
+          title="Units Sold"
           value={totalUnits}
-          subtitle="Units moved from inventory"
-          icon={Package}
-          variant="purple"
+          subtitle="Dispatched"
         />
         <ReportKPICard
-          title="Product Gross Profit"
+          title="Gross Profit"
           value={formatCurrency(totalProfit)}
-          subtitle="Revenue less inventory costs"
-          icon={DollarSign}
-          variant="success"
+          subtitle="Margin"
         />
         <ReportKPICard
           title="Top Product"
-          value={topProduct ? topProduct.name.slice(0, 15) : 'None'}
-          subtitle={topProduct ? `${formatCurrency(topProduct.revenue)} sales` : 'No sales'}
-          icon={Award}
-          variant="cyan"
+          value={topProduct ? (topProduct.name.length > 12 ? topProduct.name.slice(0, 10) + '…' : topProduct.name) : 'None'}
+          subtitle={topProduct ? formatCurrency(topProduct.revenue) : 'No sales'}
         />
       </div>
 
-      {/* Top Products Bar Chart */}
-      <Card style={{ padding: '1.5rem', background: 'var(--bg-card)', borderRadius: 'var(--radius-lg)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-          <div>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 600 }}>Top Products by Revenue</h3>
-            <p style={{ fontSize: '0.825rem', color: 'var(--text-muted)' }}>Highest yielding catalog items during selected period</p>
+      {/* Top Products Trend */}
+      {topProductsChart.length > 0 && (
+        <div className="reports-trend-box">
+          <div className="reports-trend-header">
+            <span className="reports-trend-title">Top Products by Revenue</span>
           </div>
-        </div>
-
-        <div style={{ height: '300px', width: '100%' }}>
-          {topProductsChart.length > 0 ? (
+          <div className="reports-trend-canvas">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={topProductsChart} margin={{ top: 10, right: 10, left: 0, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
-                <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={11} interval={0} angle={-15} textAnchor="end" />
+              <BarChart data={topProductsChart} margin={{ top: 4, right: 10, left: -20, bottom: 0 }}>
+                <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={10} interval={0} />
                 <YAxis
                   stroke="var(--text-muted)"
-                  fontSize={12}
+                  fontSize={10}
                   tickLine={false}
                   tickFormatter={(val) => `₹${val}`}
                 />
@@ -174,37 +161,26 @@ export const ProductsReport: React.FC = () => {
                   contentStyle={{
                     backgroundColor: 'var(--bg-card)',
                     borderColor: 'var(--border-medium)',
-                    borderRadius: '8px',
+                    borderRadius: '6px',
                     color: 'var(--text-primary)',
+                    fontSize: '0.75rem',
+                    padding: '4px 8px',
                   }}
                 />
-                <Bar dataKey="revenue" fill="#6366f1" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="revenue" fill="#6366f1" radius={[2, 2, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
-          ) : (
-            <div
-              style={{
-                height: '100%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--text-muted)',
-              }}
-            >
-              No product sales in this period
-            </div>
-          )}
+          </div>
         </div>
-      </Card>
+      )}
 
-      {/* Product Performance Table */}
+      {/* Table */}
       <ReportTable
-        title="Product Performance Details"
-        subtitle="Full item breakdown by volume, revenue, acquisition cost, and profitability"
+        title="Product Performance Ledger"
         columns={columns}
         data={data}
         searchKey="name"
-        searchPlaceholder="Search product by name or SKU..."
+        searchPlaceholder="Filter product or SKU..."
         csvFilename="product-sales-report.csv"
         loading={loading}
       />

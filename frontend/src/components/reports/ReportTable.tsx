@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Download, Search, Inbox, ChevronLeft, ChevronRight } from 'lucide-react';
 
@@ -29,7 +28,7 @@ export function ReportTable<T extends Record<string, any>>({
   columns,
   data,
   searchKey,
-  searchPlaceholder = 'Search records...',
+  searchPlaceholder = 'Search...',
   csvFilename = 'report-data.csv',
   pageSize = 10,
   loading = false,
@@ -46,7 +45,6 @@ export function ReportTable<T extends Record<string, any>>({
     if (searchKey && item[searchKey]) {
       return String(item[searchKey]).toLowerCase().includes(searchTerm.toLowerCase());
     }
-    // Fallback: check all fields
     return Object.values(item).some((v) =>
       String(v).toLowerCase().includes(searchTerm.toLowerCase())
     );
@@ -82,46 +80,68 @@ export function ReportTable<T extends Record<string, any>>({
   };
 
   return (
-    <Card
+    <div
+      className="reports-flat-table-wrap"
       style={{
-        borderRadius: 'var(--radius-lg)',
-        border: '1px solid var(--border-subtle)',
-        overflow: 'hidden',
         background: 'var(--bg-card)',
-        padding: '0',
+        border: '1px solid var(--border-subtle)',
+        borderRadius: 'var(--radius-md)',
+        overflow: 'hidden',
       }}
     >
-      {/* Header bar */}
+      {/* Table Toolbar */}
       <div
+        className="reports-table-topbar"
         style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
-          gap: '1rem',
-          padding: '1.25rem 1.5rem',
+          gap: '0.65rem',
+          padding: '0.65rem 1rem',
           borderBottom: '1px solid var(--border-subtle)',
         }}
       >
-        <div>
-          <h3 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-            {title}
-          </h3>
+        <div
+          className="reports-table-heading"
+          style={{
+            fontSize: '0.85rem',
+            fontWeight: 600,
+            color: 'var(--text-primary)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.45rem',
+          }}
+        >
+          <span>{title}</span>
+          <span
+            className="reports-count-pill"
+            style={{
+              fontSize: '0.7rem',
+              color: 'var(--text-muted)',
+              background: 'var(--bg-surface)',
+              padding: '0.1rem 0.45rem',
+              borderRadius: '99px',
+              border: '1px solid var(--border-subtle)',
+              fontWeight: 500,
+            }}
+          >
+            {filteredData.length}
+          </span>
           {subtitle && (
-            <p style={{ fontSize: '0.825rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 400 }}>
               {subtitle}
-            </p>
+            </span>
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-          {/* Search box */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <Search
-              size={15}
+              size={12}
               style={{
                 position: 'absolute',
-                left: '10px',
+                left: '8px',
                 color: 'var(--text-muted)',
                 pointerEvents: 'none',
               }}
@@ -134,32 +154,33 @@ export function ReportTable<T extends Record<string, any>>({
                 setSearchTerm(e.target.value);
                 setCurrentPage(1);
               }}
+              className="reports-flat-search"
               style={{
-                padding: '0.45rem 0.75rem 0.45rem 2rem',
-                fontSize: '0.825rem',
-                borderRadius: 'var(--radius-md)',
+                padding: '0.3rem 0.6rem 0.3rem 1.7rem',
+                fontSize: '0.775rem',
+                borderRadius: 'var(--radius-sm)',
                 border: '1px solid var(--border-medium)',
-                backgroundColor: 'var(--bg-surface)',
+                background: 'var(--bg-surface)',
                 color: 'var(--text-primary)',
-                minWidth: '200px',
+                minWidth: '170px',
               }}
             />
           </div>
 
-          {/* Export CSV button */}
           <Button
             variant="secondary"
             size="sm"
             onClick={handleExportCSV}
             style={{
-              display: 'flex',
+              fontSize: '0.75rem',
+              padding: '0.3rem 0.55rem',
+              display: 'inline-flex',
               alignItems: 'center',
-              gap: '0.4rem',
-              fontSize: '0.825rem',
+              gap: '0.3rem',
             }}
           >
-            <Download size={14} />
-            Export CSV
+            <Download size={12} />
+            Export
           </Button>
         </div>
       </div>
@@ -167,33 +188,31 @@ export function ReportTable<T extends Record<string, any>>({
       {/* Table container */}
       <div style={{ overflowX: 'auto', width: '100%' }}>
         <table
+          className="reports-dense-table"
           style={{
             width: '100%',
             borderCollapse: 'collapse',
-            fontSize: '0.875rem',
+            fontSize: '0.8rem',
             textAlign: 'left',
           }}
         >
           <thead>
-            <tr
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderBottom: '1px solid var(--border-subtle)',
-              }}
-            >
+            <tr>
               {columns.map((col) => (
                 <th
                   key={col.key}
                   style={{
-                    padding: '0.85rem 1.25rem',
+                    padding: '0.55rem 0.85rem',
+                    fontSize: '0.7rem',
                     fontWeight: 600,
-                    fontSize: '0.8rem',
-                    color: 'var(--text-secondary)',
                     textTransform: 'uppercase',
                     letterSpacing: '0.04em',
+                    color: 'var(--text-muted)',
+                    background: 'var(--bg-surface)',
+                    borderBottom: '1px solid var(--border-subtle)',
+                    whiteSpace: 'nowrap',
                     textAlign: col.align || 'left',
                     width: col.width,
-                    whiteSpace: 'nowrap',
                   }}
                 >
                   {col.header}
@@ -204,50 +223,31 @@ export function ReportTable<T extends Record<string, any>>({
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={columns.length} style={{ padding: '3rem', textAlign: 'center' }}>
-                  <div style={{ color: 'var(--text-muted)' }}>Loading report data...</div>
+                <td colSpan={columns.length} style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+                  Loading records...
                 </td>
               </tr>
             ) : paginatedData.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} style={{ padding: '3.5rem', textAlign: 'center' }}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: '0.5rem',
-                      color: 'var(--text-muted)',
-                    }}
-                  >
-                    <Inbox size={36} strokeWidth={1.5} />
-                    <span style={{ fontWeight: 500 }}>No records found for the selected filter</span>
-                    <span style={{ fontSize: '0.8rem' }}>Try adjusting your date range or search terms.</span>
+                <td colSpan={columns.length} style={{ padding: '2rem', textAlign: 'center' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+                    <Inbox size={16} />
+                    <span>No records matching criteria</span>
                   </div>
                 </td>
               </tr>
             ) : (
               paginatedData.map((row, idx) => (
-                <tr
-                  key={row.id || idx}
-                  style={{
-                    borderBottom: '1px solid var(--border-subtle)',
-                    transition: 'background-color 0.15s ease',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = 'var(--bg-card-hover)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = 'transparent';
-                  }}
-                >
+                <tr key={row.id || idx}>
                   {columns.map((col) => (
                     <td
                       key={col.key}
                       style={{
-                        padding: '0.85rem 1.25rem',
-                        textAlign: col.align || 'left',
+                        padding: '0.55rem 0.85rem',
                         color: 'var(--text-primary)',
+                        borderBottom: '1px solid var(--border-subtle)',
+                        fontVariantNumeric: 'tabular-nums',
+                        textAlign: col.align || 'left',
                       }}
                     >
                       {col.render ? col.render(row) : row[col.key]}
@@ -263,46 +263,46 @@ export function ReportTable<T extends Record<string, any>>({
       {/* Pagination Footer */}
       {!loading && filteredData.length > pageSize && (
         <div
+          className="reports-table-botbar"
           style={{
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            padding: '0.85rem 1.5rem',
-            borderTop: '1px solid var(--border-subtle)',
-            fontSize: '0.825rem',
+            padding: '0.5rem 1rem',
+            fontSize: '0.75rem',
             color: 'var(--text-secondary)',
+            borderTop: '1px solid var(--border-subtle)',
           }}
         >
           <div>
-            Showing {(currentPage - 1) * pageSize + 1} to{' '}
-            {Math.min(currentPage * pageSize, filteredData.length)} of {filteredData.length} entries
+            {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredData.length)} of {filteredData.length}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <Button
               variant="secondary"
               size="sm"
               disabled={currentPage === 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              style={{ padding: '0.3rem 0.6rem' }}
+              style={{ padding: '0.2rem 0.45rem' }}
             >
-              <ChevronLeft size={14} />
+              <ChevronLeft size={12} />
             </Button>
             <span>
-              Page {currentPage} of {totalPages}
+              {currentPage} / {totalPages}
             </span>
             <Button
               variant="secondary"
               size="sm"
               disabled={currentPage === totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              style={{ padding: '0.3rem 0.6rem' }}
+              style={{ padding: '0.2rem 0.45rem' }}
             >
-              <ChevronRight size={14} />
+              <ChevronRight size={12} />
             </Button>
           </div>
         </div>
       )}
-    </Card>
+    </div>
   );
 }

@@ -1,32 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import {
-  AlertCircle,
-  Clock,
-  AlertTriangle,
-  Flame,
-} from 'lucide-react';
-import {
   ResponsiveContainer,
   BarChart,
   Bar,
   XAxis,
   YAxis,
-  CartesianGrid,
   Tooltip,
   Cell,
 } from 'recharts';
 import { fetchReceivablesReport, type ReceivablesReportData, type ReceivablesItem } from '../../api/reports.api';
 import { ReportKPICard } from '../../components/reports/ReportKPICard';
 import { ReportTable, type Column } from '../../components/reports/ReportTable';
-import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { useInvoiceStore } from '../../store/invoice.store';
 
 const BUCKET_COLORS: Record<string, string> = {
-  '0-30': '#10b981', // green
-  '31-60': '#f59e0b', // amber
-  '61-90': '#f97316', // orange
-  '90+': '#ef4444', // crimson red
+  '0-30': '#10b981',
+  '31-60': '#f59e0b',
+  '61-90': '#f97316',
+  '90+': '#ef4444',
 };
 
 export const ReceivablesReport: React.FC = () => {
@@ -76,11 +68,11 @@ export const ReceivablesReport: React.FC = () => {
       render: (row) => (
         <div>
           <div style={{ fontWeight: 500 }}>{row.customerName}</div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{row.customerPhone}</div>
+          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{row.customerPhone}</div>
         </div>
       ),
     },
-    { key: 'invoiceDate', header: 'Invoice Date' },
+    { key: 'invoiceDate', header: 'Date' },
     { key: 'dueDate', header: 'Due Date' },
     {
       key: 'totalAmount',
@@ -96,10 +88,10 @@ export const ReceivablesReport: React.FC = () => {
     },
     {
       key: 'amountDue',
-      header: 'Amount Due',
+      header: 'Due',
       align: 'right',
       render: (row) => (
-        <span style={{ fontWeight: 700, color: 'var(--danger)' }}>
+        <span style={{ fontWeight: 600, color: 'var(--danger)' }}>
           {formatCurrency(row.amountDue)}
         </span>
       ),
@@ -112,121 +104,102 @@ export const ReceivablesReport: React.FC = () => {
     },
     {
       key: 'agingBucket',
-      header: 'Aging Category',
+      header: 'Bucket',
       align: 'center',
       render: (row) => {
-        if (row.agingBucket === '0-30') return <Badge variant="success">0-30 Days (Current)</Badge>;
-        if (row.agingBucket === '31-60') return <Badge variant="warning">31-60 Days</Badge>;
-        if (row.agingBucket === '61-90') return <Badge variant="warning">61-90 Days</Badge>;
-        return <Badge variant="danger">90+ Days (Critical)</Badge>;
+        if (row.agingBucket === '0-30') return <Badge variant="success">0-30d</Badge>;
+        if (row.agingBucket === '31-60') return <Badge variant="warning">31-60d</Badge>;
+        if (row.agingBucket === '61-90') return <Badge variant="warning">61-90d</Badge>;
+        return <Badge variant="danger">90d+</Badge>;
       },
     },
   ];
 
+  const hasBuckets = Boolean(data?.buckets && data.buckets.some((b) => b.totalDue > 0));
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      {/* Metric Cards */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      {/* Stat Strip */}
       <div
+        className="reports-stat-strip"
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: '1rem',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+          gap: '1px',
+          background: 'var(--border-subtle)',
+          border: '1px solid var(--border-subtle)',
+          borderRadius: 'var(--radius-md)',
+          overflow: 'hidden',
         }}
       >
         <ReportKPICard
-          title="Total AR Balance"
+          title="Total AR Due"
           value={formatCurrency(totalOutstanding)}
-          subtitle={`${overdueCount} unpaid customer dues`}
-          icon={AlertCircle}
-          variant="danger"
+          subtitle={`${overdueCount} unpaid`}
         />
         <ReportKPICard
-          title="0 - 30 Days Due"
+          title="0 - 30 Days"
           value={formatCurrency(bucket30)}
-          subtitle="Fresh / Current invoices"
-          icon={Clock}
-          variant="success"
+          subtitle="Current"
         />
         <ReportKPICard
-          title="31 - 60 Days Due"
+          title="31 - 60 Days"
           value={formatCurrency(bucket60)}
-          subtitle="Mild overdue status"
-          icon={AlertTriangle}
-          variant="warning"
+          subtitle="Mild"
         />
         <ReportKPICard
-          title="61 - 90 Days Due"
+          title="61 - 90 Days"
           value={formatCurrency(bucket90)}
-          subtitle="Elevated collection risk"
-          icon={AlertTriangle}
-          variant="warning"
+          subtitle="Elevated"
         />
         <ReportKPICard
-          title="90+ Days Delinquent"
+          title="90+ Days"
           value={formatCurrency(bucket90Plus)}
-          subtitle="Critical overdue balance"
-          icon={Flame}
-          variant="danger"
+          subtitle="Critical"
         />
       </div>
 
-      {/* Aging Distribution Chart */}
-      <Card style={{ padding: '1.5rem', background: 'var(--bg-card)', borderRadius: 'var(--radius-lg)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-          <div>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 600 }}>Accounts Receivable Aging Schedule</h3>
-            <p style={{ fontSize: '0.825rem', color: 'var(--text-muted)' }}>Distribution of uncollected debt categorized by days outstanding</p>
+      {/* Aging Schedule Chart (rendered only when dues exist) */}
+      {hasBuckets && (
+        <div className="reports-trend-box">
+          <div className="reports-trend-header">
+            <span className="reports-trend-title">AR Aging Distribution</span>
           </div>
-        </div>
-
-        <div style={{ height: '280px', width: '100%' }}>
-          {data?.buckets && data.buckets.length > 0 ? (
+          <div className="reports-trend-canvas">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data.buckets} margin={{ top: 10, right: 10, left: 0, bottom: 10 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
-                <XAxis dataKey="bucket" stroke="var(--text-muted)" fontSize={12} tickFormatter={(val) => `${val} Days`} />
+              <BarChart data={data!.buckets} margin={{ top: 4, right: 10, left: -20, bottom: 0 }}>
+                <XAxis dataKey="bucket" stroke="var(--text-muted)" fontSize={10} tickFormatter={(v) => `${v}d`} />
                 <YAxis
                   stroke="var(--text-muted)"
-                  fontSize={12}
+                  fontSize={10}
                   tickLine={false}
                   tickFormatter={(val) => `₹${val}`}
                 />
                 <Tooltip
-                  formatter={(val: any) => [`₹${Number(val).toLocaleString()}`, 'Total Due']}
+                  formatter={(val: any) => [`₹${Number(val).toLocaleString()}`, 'Due']}
                   contentStyle={{
                     backgroundColor: 'var(--bg-card)',
                     borderColor: 'var(--border-medium)',
-                    borderRadius: '8px',
+                    borderRadius: '6px',
                     color: 'var(--text-primary)',
+                    fontSize: '0.75rem',
+                    padding: '4px 8px',
                   }}
                 />
-                <Bar dataKey="totalDue" radius={[6, 6, 0, 0]}>
-                  {data.buckets.map((entry, index) => (
+                <Bar dataKey="totalDue" radius={[2, 2, 0, 0]}>
+                  {data!.buckets.map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={BUCKET_COLORS[entry.bucket] || '#6366f1'} />
                   ))}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
-          ) : (
-            <div
-              style={{
-                height: '100%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--text-muted)',
-              }}
-            >
-              No outstanding receivables! All invoices are fully settled.
-            </div>
-          )}
+          </div>
         </div>
-      </Card>
+      )}
 
-      {/* Receivables Table */}
+      {/* Table */}
       <ReportTable
         title="Pending Receivables Invoices"
-        subtitle="Unsettled customer invoices ordered by collection priority"
         columns={columns}
         data={data?.rows || []}
         searchKey="invoiceNumber"

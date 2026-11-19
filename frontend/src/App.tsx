@@ -2,14 +2,18 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
+import { NotificationModal } from './components/ui/NotificationModal';
 import { AppLayout } from './components/layout/AppLayout';
-import { DashboardPage } from './pages/dashboard/DashboardPage';
+import { SalesPage } from './pages/sales/SalesPage';
 import { InvoicesPage } from './pages/invoices/InvoicesPage';
 import { InvoiceCreatePage } from './pages/invoices/InvoiceCreatePage';
 import { PaymentsPage } from './pages/payments/PaymentsPage';
 import { CustomersPage } from './pages/customers/CustomersPage';
+import { CustomerDetailPage } from './pages/customers/CustomerDetailPage';
+import { CustomerListPage } from './pages/customers/CustomerListPage';
 import { ProductsPage } from './pages/products/ProductsPage';
 import { InventoryPage } from './pages/inventory/InventoryPage';
+import { CategoriesPage } from './pages/categories/CategoriesPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { ReportsLayout } from './pages/reports/ReportsLayout';
 import { SalesReport } from './pages/reports/SalesReport';
@@ -34,12 +38,9 @@ const queryClient = new QueryClient({
   },
 });
 
-// Protected route wrapper
 const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
   return children;
 };
 
@@ -48,14 +49,34 @@ export const App: React.FC = () => {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <Toaster richColors position="top-right" theme={theme} closeButton />
+      <NotificationModal />
+      <Toaster
+        richColors
+        position="top-center"
+        theme={theme}
+        closeButton
+        offset={16}
+        gap={8}
+        toastOptions={{
+          duration: 3500,
+          style: {
+            borderRadius: '12px',
+            border: '1px solid rgba(255,255,255,0.08)',
+            boxShadow: '0 16px 32px rgba(0,0,0,0.35), 0 0 0 1px rgba(255,255,255,0.04)',
+            fontSize: '0.84rem',
+            fontWeight: 600,
+            padding: '0.75rem 1rem',
+            backdropFilter: 'blur(12px)',
+          },
+        }}
+      />
       <BrowserRouter>
         <Routes>
-          {/* Public Routes */}
-          <Route path="/login" element={<LoginPage />} />
+          {/* Public */}
+          <Route path="/login"    element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
 
-          {/* Protected Application Routes */}
+          {/* Protected */}
           <Route
             path="/"
             element={
@@ -64,33 +85,38 @@ export const App: React.FC = () => {
               </ProtectedRoute>
             }
           >
-            <Route index element={<Navigate to="/dashboard" replace />} />
-            <Route path="dashboard" element={<DashboardPage />} />
-            <Route path="invoices" element={<InvoicesPage />} />
-            <Route path="invoices/new" element={<InvoiceCreatePage />} />
-            <Route path="payments" element={<PaymentsPage />} />
-            <Route path="customers" element={<CustomersPage />} />
-            <Route path="products" element={<ProductsPage />} />
-            <Route path="inventory" element={<InventoryPage />} />
+            {/* Default → Sales (invoice list) */}
+            <Route index element={<Navigate to="/sales" replace />} />
 
-            {/* Reports Module */}
+            <Route path="sales"           element={<SalesPage />} />
+            <Route path="invoices"        element={<InvoicesPage />} />
+            <Route path="invoices/new"    element={<InvoiceCreatePage />} />
+            <Route path="payments"        element={<PaymentsPage />} />
+            <Route path="customers"       element={<CustomersPage />} />
+            <Route path="customers/list"  element={<CustomerListPage />} />
+            <Route path="customers/:id"   element={<CustomerDetailPage />} />
+            <Route path="products"        element={<ProductsPage />} />
+            <Route path="categories"      element={<CategoriesPage />} />
+            <Route path="inventory"       element={<InventoryPage />} />
+            <Route path="dashboard"       element={<Navigate to="/sales" replace />} />
+
+            {/* Reports */}
             <Route path="reports" element={<ReportsLayout />}>
-              <Route index element={<Navigate to="sales" replace />} />
-              <Route path="sales" element={<SalesReport />} />
-              <Route path="profit" element={<ProfitReport />} />
-              <Route path="products" element={<ProductsReport />} />
-              <Route path="categories" element={<CategoriesReport />} />
-              <Route path="customers" element={<CustomerReport />} />
-              <Route path="receivables" element={<ReceivablesReport />} />
-              <Route path="payments" element={<PaymentReport />} />
-              <Route path="inventory" element={<InventoryReport />} />
+              <Route index                element={<Navigate to="sales" replace />} />
+              <Route path="sales"         element={<SalesReport />} />
+              <Route path="profit"        element={<ProfitReport />} />
+              <Route path="products"      element={<ProductsReport />} />
+              <Route path="categories"    element={<CategoriesReport />} />
+              <Route path="customers"     element={<CustomerReport />} />
+              <Route path="receivables"   element={<ReceivablesReport />} />
+              <Route path="payments"      element={<PaymentReport />} />
+              <Route path="inventory"     element={<InventoryReport />} />
             </Route>
 
             <Route path="settings" element={<SettingsPage />} />
           </Route>
 
-          {/* Catch-all */}
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          <Route path="*" element={<Navigate to="/sales" replace />} />
         </Routes>
       </BrowserRouter>
     </QueryClientProvider>

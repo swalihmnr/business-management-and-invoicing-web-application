@@ -1,11 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Boxes,
-  DollarSign,
-  TrendingUp,
-  PackageCheck,
-  ShieldAlert,
-} from 'lucide-react';
 import { fetchInventoryReport, type InventoryReportData, type InventoryReportItem } from '../../api/reports.api';
 import { ReportKPICard } from '../../components/reports/ReportKPICard';
 import { ReportTable, type Column } from '../../components/reports/ReportTable';
@@ -41,8 +34,8 @@ export const InventoryReport: React.FC = () => {
       header: 'Product / SKU',
       render: (row) => (
         <div>
-          <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{row.name}</div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{row.sku}</div>
+          <div style={{ fontWeight: 600 }}>{row.name}</div>
+          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{row.sku}</div>
         </div>
       ),
     },
@@ -53,11 +46,11 @@ export const InventoryReport: React.FC = () => {
     },
     {
       key: 'stock',
-      header: 'Current Stock',
+      header: 'Stock',
       align: 'right',
       render: (row) => (
         <span style={{ fontWeight: 600, color: row.stock === 0 ? 'var(--danger)' : 'var(--text-primary)' }}>
-          {row.stock} units
+          {row.stock}
         </span>
       ),
     },
@@ -95,7 +88,7 @@ export const InventoryReport: React.FC = () => {
     },
     {
       key: 'status',
-      header: 'Stock Health',
+      header: 'Status',
       align: 'center',
       render: (row) => {
         if (row.status === 'Out of Stock') return <Badge variant="danger">Out of Stock</Badge>;
@@ -103,73 +96,57 @@ export const InventoryReport: React.FC = () => {
         return <Badge variant="success">In Stock</Badge>;
       },
     },
-    {
-      key: 'turnoverTag',
-      header: 'Velocity',
-      align: 'center',
-      render: (row) => {
-        if (row.turnoverTag === 'Fast Mover') return <Badge variant="primary">Fast Mover</Badge>;
-        if (row.turnoverTag === 'Slow Mover') return <Badge variant="neutral">Slow Mover</Badge>;
-        return <Badge variant="success">Steady</Badge>;
-      },
-    },
   ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      {/* Metric Cards */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      {/* Stat Strip */}
       <div
+        className="reports-stat-strip"
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: '1rem',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+          gap: '1px',
+          background: 'var(--border-subtle)',
+          border: '1px solid var(--border-subtle)',
+          borderRadius: 'var(--radius-md)',
+          overflow: 'hidden',
         }}
       >
         <ReportKPICard
-          title="Stock Cost Valuation"
+          title="Cost Valuation"
           value={formatCurrency(data?.totalCostValue || 0)}
-          subtitle="Tied up working capital"
-          icon={DollarSign}
-          variant="primary"
+          subtitle="Tied capital"
         />
         <ReportKPICard
-          title="Stock Retail Valuation"
+          title="Retail Valuation"
           value={formatCurrency(data?.totalRetailValue || 0)}
-          subtitle="Potential sales revenue"
-          icon={TrendingUp}
-          variant="success"
+          subtitle="Potential sales"
         />
         <ReportKPICard
           title="Unrealized Profit"
           value={formatCurrency(data?.potentialProfit || 0)}
-          subtitle="Projected gross profit"
-          icon={PackageCheck}
-          variant="purple"
+          subtitle="Projected margin"
         />
         <ReportKPICard
-          title="Physical Inventory"
-          value={`${data?.totalUnits || 0} units`}
-          subtitle={`Across ${data?.totalSkus || 0} catalog SKUs`}
-          icon={Boxes}
-          variant="cyan"
+          title="Units In Stock"
+          value={data?.totalUnits || 0}
+          subtitle={`${data?.totalSkus || 0} SKUs`}
         />
         <ReportKPICard
           title="Low Stock Risk"
-          value={`${(data?.lowStockCount || 0) + (data?.outOfStockCount || 0)} items`}
-          subtitle={`${data?.outOfStockCount || 0} zero-stock items`}
-          icon={ShieldAlert}
-          variant="danger"
+          value={`${(data?.lowStockCount || 0) + (data?.outOfStockCount || 0)}`}
+          subtitle={`${data?.outOfStockCount || 0} zero stock`}
         />
       </div>
 
-      {/* Inventory Valuation Details Table */}
+      {/* Table */}
       <ReportTable
         title="Inventory Valuation & Stock Health Ledger"
-        subtitle="Catalog stock balance, unit purchase cost, retail value, and velocity metrics"
         columns={columns}
         data={data?.items || []}
         searchKey="name"
-        searchPlaceholder="Search product name or SKU..."
+        searchPlaceholder="Filter product or SKU..."
         csvFilename="inventory-valuation-report.csv"
         loading={loading}
       />

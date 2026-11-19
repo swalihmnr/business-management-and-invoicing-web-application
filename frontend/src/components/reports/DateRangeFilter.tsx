@@ -10,11 +10,9 @@ interface DateRangeFilterProps {
 
 const presets: Array<{ id: DatePreset; label: string }> = [
   { id: 'today', label: 'Today' },
-  { id: 'yesterday', label: 'Yesterday' },
-  { id: 'this_week', label: 'This Week' },
+  { id: 'this_week', label: 'Week' },
   { id: 'this_month', label: 'This Month' },
   { id: 'last_month', label: 'Last Month' },
-  { id: 'this_year', label: 'This Year' },
   { id: 'custom', label: 'Custom' },
 ];
 
@@ -50,116 +48,98 @@ export const DateRangeFilter: React.FC<DateRangeFilterProps> = ({
 
   return (
     <div
+      className="reports-date-filter-wrap"
       style={{
-        display: 'flex',
-        flexWrap: 'wrap',
+        display: 'inline-flex',
         alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: '1rem',
-        padding: '0.85rem 1.25rem',
-        backgroundColor: 'var(--bg-card)',
-        borderRadius: 'var(--radius-lg)',
+        gap: '0.25rem',
+        background: 'var(--bg-surface)',
         border: '1px solid var(--border-subtle)',
-        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.04)',
+        borderRadius: 'var(--radius-sm)',
+        padding: '0.2rem 0.35rem',
       }}
     >
-      {/* Preset Pills */}
-      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
-        <span
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.35rem',
-            fontSize: '0.85rem',
-            fontWeight: 600,
-            color: 'var(--text-secondary)',
-            marginRight: '0.5rem',
-          }}
-        >
-          <Calendar size={15} style={{ color: 'var(--primary-500)' }} />
-          Period:
-        </span>
+      <Calendar size={12} style={{ color: 'var(--text-muted)', marginLeft: '0.2rem' }} />
 
-        {presets.map((p) => {
-          const isActive = currentPreset === p.id;
-          return (
-            <button
-              key={p.id}
-              onClick={() => handlePresetClick(p.id)}
-              type="button"
-              style={{
-                padding: '0.4rem 0.85rem',
-                borderRadius: 'var(--radius-full)',
-                fontSize: '0.825rem',
-                fontWeight: isActive ? 600 : 500,
-                backgroundColor: isActive ? 'var(--primary-500)' : 'var(--bg-surface)',
-                color: isActive ? '#ffffff' : 'var(--text-secondary)',
-                border: `1px solid ${isActive ? 'var(--primary-500)' : 'var(--border-subtle)'}`,
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              {p.label}
-            </button>
-          );
-        })}
-      </div>
+      {presets.map((p) => {
+        const isActive = currentPreset === p.id;
+        return (
+          <button
+            key={p.id}
+            onClick={() => handlePresetClick(p.id)}
+            type="button"
+            className={`reports-date-btn ${isActive ? 'active' : ''}`}
+            style={{
+              padding: '0.25rem 0.5rem',
+              borderRadius: '4px',
+              fontSize: '0.75rem',
+              fontWeight: isActive ? 600 : 500,
+              color: isActive ? 'var(--primary-500)' : 'var(--text-secondary)',
+              background: isActive ? 'var(--bg-card)' : 'transparent',
+              border: 'none',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              boxShadow: isActive ? '0 1px 2px rgba(0, 0, 0, 0.08)' : 'none',
+            }}
+          >
+            {p.label}
+          </button>
+        );
+      })}
 
-      {/* Custom Date Pickers */}
-      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem' }}>
-        {currentPreset === 'custom' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <input
-              type="date"
-              value={filter.startDate || ''}
-              onChange={(e) => onChange({ ...filter, preset: 'custom', startDate: e.target.value })}
-              style={{
-                padding: '0.35rem 0.65rem',
-                fontSize: '0.825rem',
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--border-medium)',
-                backgroundColor: 'var(--bg-surface)',
-                color: 'var(--text-primary)',
-              }}
-            />
-            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>to</span>
-            <input
-              type="date"
-              value={filter.endDate || ''}
-              onChange={(e) => onChange({ ...filter, preset: 'custom', endDate: e.target.value })}
-              style={{
-                padding: '0.35rem 0.65rem',
-                fontSize: '0.825rem',
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--border-medium)',
-                backgroundColor: 'var(--bg-surface)',
-                color: 'var(--text-primary)',
-              }}
-            />
-          </div>
-        )}
+      {currentPreset === 'custom' && (
+        <div className="reports-date-inputs" style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', padding: '0 0.2rem' }}>
+          <input
+            type="date"
+            value={filter.startDate || ''}
+            onChange={(e) => onChange({ ...filter, preset: 'custom', startDate: e.target.value })}
+            className="reports-date-input"
+            style={{
+              fontSize: '0.725rem',
+              padding: '0.2rem 0.35rem',
+              borderRadius: '4px',
+              border: '1px solid var(--border-medium)',
+              background: 'var(--bg-card)',
+              color: 'var(--text-primary)',
+            }}
+          />
+          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>–</span>
+          <input
+            type="date"
+            value={filter.endDate || ''}
+            onChange={(e) => onChange({ ...filter, preset: 'custom', endDate: e.target.value })}
+            className="reports-date-input"
+            style={{
+              fontSize: '0.725rem',
+              padding: '0.2rem 0.35rem',
+              borderRadius: '4px',
+              border: '1px solid var(--border-medium)',
+              background: 'var(--bg-card)',
+              color: 'var(--text-primary)',
+            }}
+          />
+        </div>
+      )}
 
+      {currentPreset !== 'this_month' && (
         <button
           onClick={handleReset}
           type="button"
-          title="Reset to This Month"
+          title="Reset filter"
+          className="reports-date-btn"
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.3rem',
-            padding: '0.4rem 0.75rem',
-            fontSize: '0.8rem',
-            borderRadius: 'var(--radius-md)',
             color: 'var(--text-muted)',
-            backgroundColor: 'transparent',
-            border: '1px solid var(--border-subtle)',
+            padding: '0.2rem 0.35rem',
+            background: 'transparent',
+            border: 'none',
             cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
           }}
         >
-          <RotateCcw size={13} />
-          Reset
+          <RotateCcw size={11} />
         </button>
-      </div>
+      )}
     </div>
   );
 };

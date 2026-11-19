@@ -1,20 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Users, TrendingUp, AlertCircle, CreditCard } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-} from 'recharts';
 import type { ReportsContextType } from './ReportsLayout';
 import { fetchCustomerReport, type CustomerReportItem } from '../../api/reports.api';
 import { ReportKPICard } from '../../components/reports/ReportKPICard';
 import { ReportTable, type Column } from '../../components/reports/ReportTable';
-import { Card } from '../../components/ui/Card';
 
 export const CustomerReport: React.FC = () => {
   const { filter } = useOutletContext<ReportsContextType>();
@@ -44,21 +33,14 @@ export const CustomerReport: React.FC = () => {
   const totalDue = data.reduce((s, c) => s + c.amountDue, 0);
   const activeCustomers = data.length;
 
-  // Chart data: top 7 customers by spend
-  const chartData = data.slice(0, 7).map((c) => ({
-    name: c.customerName.length > 15 ? c.customerName.slice(0, 13) + '...' : c.customerName,
-    billed: c.totalPurchased,
-    paid: c.totalPaid,
-  }));
-
   const columns: Column<CustomerReportItem>[] = [
     {
       key: 'customerName',
       header: 'Customer',
       render: (row) => (
         <div>
-          <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{row.customerName}</div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{row.customerPhone}</div>
+          <div style={{ fontWeight: 600 }}>{row.customerName}</div>
+          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{row.customerPhone}</div>
         </div>
       ),
     },
@@ -70,7 +52,7 @@ export const CustomerReport: React.FC = () => {
     },
     {
       key: 'totalPurchased',
-      header: 'Total Billed',
+      header: 'Billed',
       align: 'right',
       render: (row) => (
         <span style={{ fontWeight: 600, color: 'var(--primary-500)' }}>
@@ -80,7 +62,7 @@ export const CustomerReport: React.FC = () => {
     },
     {
       key: 'totalPaid',
-      header: 'Total Paid',
+      header: 'Paid',
       align: 'right',
       render: (row) => (
         <span style={{ color: 'var(--success)' }}>
@@ -90,7 +72,7 @@ export const CustomerReport: React.FC = () => {
     },
     {
       key: 'amountDue',
-      header: 'Outstanding Due',
+      header: 'Due',
       align: 'right',
       render: (row) => (
         <span style={{ fontWeight: 600, color: row.amountDue > 0 ? 'var(--danger)' : 'var(--text-muted)' }}>
@@ -107,103 +89,49 @@ export const CustomerReport: React.FC = () => {
   ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      {/* Metric Cards */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      {/* Stat Strip */}
       <div
+        className="reports-stat-strip"
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: '1rem',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+          gap: '1px',
+          background: 'var(--border-subtle)',
+          border: '1px solid var(--border-subtle)',
+          borderRadius: 'var(--radius-md)',
+          overflow: 'hidden',
         }}
       >
         <ReportKPICard
-          title="Total Billed Revenue"
+          title="Total Billed"
           value={formatCurrency(totalBilled)}
-          subtitle="Cumulative customer spend"
-          icon={TrendingUp}
-          variant="primary"
+          subtitle="Cumulative turnover"
         />
         <ReportKPICard
           title="Active Accounts"
           value={activeCustomers}
-          subtitle="Customers invoiced in period"
-          icon={Users}
-          variant="purple"
+          subtitle="Invoiced in period"
         />
         <ReportKPICard
-          title="Collections Realized"
+          title="Collected"
           value={formatCurrency(totalPaid)}
-          subtitle="Total payments collected"
-          icon={CreditCard}
-          variant="success"
+          subtitle="Realized receipts"
         />
         <ReportKPICard
-          title="Receivables Pending"
+          title="Outstanding"
           value={formatCurrency(totalDue)}
-          subtitle="Uncollected customer balances"
-          icon={AlertCircle}
-          variant="danger"
+          subtitle="Uncollected balance"
         />
       </div>
 
-      {/* Top Customers Comparison Chart */}
-      <Card style={{ padding: '1.5rem', background: 'var(--bg-card)', borderRadius: 'var(--radius-lg)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-          <div>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 600 }}>Top Customers by Revenue</h3>
-            <p style={{ fontSize: '0.825rem', color: 'var(--text-muted)' }}>Comparison of total invoiced volume versus collections realized</p>
-          </div>
-        </div>
-
-        <div style={{ height: '300px', width: '100%' }}>
-          {chartData.length > 0 ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
-                <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={11} interval={0} angle={-15} textAnchor="end" />
-                <YAxis
-                  stroke="var(--text-muted)"
-                  fontSize={12}
-                  tickLine={false}
-                  tickFormatter={(val) => `₹${val}`}
-                />
-                <Tooltip
-                  formatter={(val: any, name: any) => [`₹${Number(val).toLocaleString()}`, name === 'billed' ? 'Billed' : 'Paid']}
-                  contentStyle={{
-                    backgroundColor: 'var(--bg-card)',
-                    borderColor: 'var(--border-medium)',
-                    borderRadius: '8px',
-                    color: 'var(--text-primary)',
-                  }}
-                />
-                <Bar dataKey="billed" name="Billed" fill="#6366f1" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="paid" name="Paid" fill="#10b981" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <div
-              style={{
-                height: '100%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--text-muted)',
-              }}
-            >
-              No customer invoices in this period
-            </div>
-          )}
-        </div>
-      </Card>
-
-      {/* Detailed Customer Table */}
+      {/* Table */}
       <ReportTable
-        title="Customer Revenue & Accounts Breakdown"
-        subtitle="Individual customer financial history, billing records, and outstanding balance"
+        title="Customer Revenue Ledger"
         columns={columns}
         data={data}
         searchKey="customerName"
-        searchPlaceholder="Search customer name or phone..."
+        searchPlaceholder="Filter customer or phone..."
         csvFilename="customer-revenue-report.csv"
         loading={loading}
       />
