@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { X, FileText } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import { InvoiceEditor } from './InvoiceEditor';
 import { type InvoiceRecord } from '../../store/invoice.store';
 
@@ -8,6 +8,7 @@ interface InvoiceWindowModalProps {
   onClose: () => void;
   invoiceToEdit?: InvoiceRecord | null;
   onSaved?: (invoice: InvoiceRecord) => void;
+  onSavedAndPrint?: (invoice: InvoiceRecord) => void;
 }
 
 export const InvoiceWindowModal: React.FC<InvoiceWindowModalProps> = ({
@@ -15,6 +16,7 @@ export const InvoiceWindowModal: React.FC<InvoiceWindowModalProps> = ({
   onClose,
   invoiceToEdit,
   onSaved,
+  onSavedAndPrint,
 }) => {
   useEffect(() => {
     if (!isOpen) return;
@@ -161,6 +163,7 @@ export const InvoiceWindowModal: React.FC<InvoiceWindowModalProps> = ({
             invoiceToEdit={invoiceToEdit}
             onClose={onClose}
             onSaved={onSaved}
+            onSavedAndPrint={onSavedAndPrint}
           />
         </div>
       </div>

@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
-import { Badge } from '../../components/ui/Badge';
 import { useCategoryStore, type CategoryItem } from '../../store/category.store';
 import { useProductStore } from '../../store/product.store';
 import {

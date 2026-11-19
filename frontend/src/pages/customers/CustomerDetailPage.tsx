@@ -158,7 +158,7 @@ export const CustomerDetailPage: React.FC = () => {
                     </span>
                   </Badge>
                 ) : (
-                  <Badge variant="secondary">
+                  <Badge variant="primary">
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                       <UserCheck size={12} /> Customer
                     </span>

@@ -1,11 +1,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Printer, Edit3, Trash2
+  Printer, Edit3, Trash2, Palette
 } from 'lucide-react';
 import { useInvoiceStore, type InvoiceRecord } from '../../store/invoice.store';
 import { InvoiceWindowModal } from '../../components/invoices/InvoiceWindowModal';
 import { RecordPaymentModal } from '../../components/invoices/RecordPaymentModal';
+import { InvoicePrintModal } from '../../components/invoices/InvoicePrintModal';
+import { InvoiceThemeModal } from '../../components/invoices/InvoiceThemeModal';
 import { useNotificationStore } from '../../store/notification.store';
 import { toast } from 'sonner';
 
@@ -36,6 +38,9 @@ export const SalesPage: React.FC = () => {
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
   const [invoiceToEdit, setInvoiceToEdit] = useState<InvoiceRecord | null>(null);
   const [paymentModalInvoice, setPaymentModalInvoice] = useState<InvoiceRecord | null>(null);
+  const [previewInvoice, setPreviewInvoice] = useState<InvoiceRecord | null>(null);
+  const [autoPrintPreview, setAutoPrintPreview] = useState(false);
+  const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
 
   // Auto-open modal if URL has ?new=true
   useEffect(() => {
@@ -104,6 +109,20 @@ export const SalesPage: React.FC = () => {
         toast.success(`Invoice ${target.invoiceNumber} deleted successfully`);
       },
     });
+  };
+
+  const handlePrint = (inv?: InvoiceRecord) => {
+    const target = inv || invoices.find((i) => i.id === selectedInvoiceId) || invoices[0];
+    if (!target) {
+      showAlert({
+        type: 'warning',
+        title: 'No Invoices Found',
+        message: 'There are no invoices available to print. Please create a new invoice first.',
+      });
+      return;
+    }
+    setPreviewInvoice(target);
+    setAutoPrintPreview(false);
   };
 
   /* ── Filtered invoice list ── */
@@ -390,9 +409,32 @@ export const SalesPage: React.FC = () => {
           padding: '0.25rem 0',
         }}
       >
-        <button type="button" onClick={() => window.print()} style={actionBtnStyle}>
-          <Printer size={13} color="var(--text-secondary)" />
-          <span>Print</span>
+        <button
+          type="button"
+          onClick={() => handlePrint()}
+          title="Print or preview invoice document"
+          style={{
+            ...actionBtnStyle,
+            borderColor: selectedInvoiceId ? 'var(--primary-500)' : 'var(--border-medium)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <Printer size={13} color="var(--primary-500)" />
+          <span>Print / Preview</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIsThemeModalOpen(true)}
+          title="Customize invoice branding, logo, colors and layout"
+          style={{
+            ...actionBtnStyle,
+            borderColor: 'var(--border-medium)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <Palette size={13} color="#ea580c" />
+          <span>Theme & Logo</span>
         </button>
 
         <button
@@ -496,12 +538,13 @@ export const SalesPage: React.FC = () => {
                 <th style={{ padding: '0.45rem 0.65rem', width: 95 }}>Invoice Date</th>
                 <th style={{ padding: '0.45rem 0.65rem', width: 95 }}>Due Date</th>
                 <th style={{ padding: '0.45rem 0.65rem', width: 100 }}>Payment Method</th>
+                <th style={{ padding: '0.45rem 0.65rem', width: 85, textAlign: 'center' }}>Print</th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={10} style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-muted)' }}>
+                  <td colSpan={11} style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-muted)' }}>
                     No matching invoices found in database
                   </td>
                 </tr>
@@ -622,6 +665,36 @@ export const SalesPage: React.FC = () => {
                       <td style={{ padding: '0.4rem 0.65rem', color: 'var(--text-muted)' }}>
                         {inv.paymentMethod || 'Cash'}
                       </td>
+
+                      {/* Quick Print Action */}
+                      <td style={{ padding: '0.35rem 0.65rem', textAlign: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedInvoiceId(inv.id);
+                            setPreviewInvoice(inv);
+                            setAutoPrintPreview(true);
+                          }}
+                          title="Print or view invoice document"
+                          style={{
+                            padding: '3px 8px',
+                            borderRadius: '4px',
+                            background: 'color-mix(in srgb, var(--primary-500) 12%, var(--bg-card))',
+                            border: '1px solid var(--primary-500)',
+                            color: 'var(--primary-500)',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '3px',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                          }}
+                        >
+                          <Printer size={12} />
+                          <span>Print</span>
+                        </button>
+                      </td>
                     </tr>
                   );
                 })
@@ -709,13 +782,48 @@ export const SalesPage: React.FC = () => {
           }
         }}
         invoiceToEdit={invoiceToEdit}
-        onSaved={() => {
+        onSaved={(created) => {
           setIsInvoiceModalOpen(false);
           setInvoiceToEdit(null);
           if (searchParams.get('new')) {
             setSearchParams({});
           }
+          if (created?.id) setSelectedInvoiceId(created.id);
         }}
+        onSavedAndPrint={(created) => {
+          setIsInvoiceModalOpen(false);
+          setInvoiceToEdit(null);
+          if (searchParams.get('new')) {
+            setSearchParams({});
+          }
+          if (created?.id) setSelectedInvoiceId(created.id);
+          setPreviewInvoice(created);
+          setAutoPrintPreview(true);
+        }}
+      />
+
+      {/* Invoice Document Print & Preview Modal */}
+      <InvoicePrintModal
+        isOpen={!!previewInvoice}
+        invoice={previewInvoice}
+        autoPrint={autoPrintPreview}
+        onClose={() => {
+          setPreviewInvoice(null);
+          setAutoPrintPreview(false);
+        }}
+        onRecordPayment={() => {
+          if (previewInvoice) {
+            const target = previewInvoice;
+            setPreviewInvoice(null);
+            setPaymentModalInvoice(target);
+          }
+        }}
+      />
+
+      {/* Invoice Theme & Branding Customization Modal */}
+      <InvoiceThemeModal
+        isOpen={isThemeModalOpen}
+        onClose={() => setIsThemeModalOpen(false)}
       />
 
       {paymentModalInvoice && (

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth.store';
 import { useThemeStore } from '../../store/theme.store';
@@ -6,8 +6,10 @@ import { useNotificationStore } from '../../store/notification.store';
 import {
   FileText, PlusCircle, Users, Package, Grid,
   ShoppingCart, Coins, BarChart2,
-  Sun, Moon, LogOut
+  Sun, Moon, LogOut, Palette, Printer, Keyboard, Info
 } from 'lucide-react';
+import { InvoiceThemeModal } from '../invoices/InvoiceThemeModal';
+import { HelpModal } from './HelpModal';
 
 export const AppLayout: React.FC = () => {
   const { user, logout } = useAuthStore();
@@ -15,6 +17,22 @@ export const AppLayout: React.FC = () => {
   const { showConfirm } = useNotificationStore();
   const navigate = useNavigate();
   const location = useLocation();
+
+  const [activeMenu, setActiveMenu] = useState<'program' | 'settings' | 'tools' | 'help' | null>(null);
+  const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
+  const [helpModalType, setHelpModalType] = useState<'shortcuts' | 'about' | null>(null);
+
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setActiveMenu(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const ribbonItems = [
     {
@@ -148,23 +166,334 @@ export const AppLayout: React.FC = () => {
 
       {/* ── 2. Menu Bar ────────────────────────────────────────────── */}
       <div
+        ref={menuRef}
         style={{
           height: '26px',
           background: 'var(--bg-surface)',
           borderBottom: '1px solid var(--border-subtle)',
           display: 'flex',
           alignItems: 'center',
-          gap: '1.25rem',
-          padding: '0 1.25rem',
+          gap: '0.25rem',
+          padding: '0 0.85rem',
           fontSize: '0.75rem',
           color: 'var(--text-secondary)',
           userSelect: 'none',
+          position: 'relative',
+          zIndex: 900,
         }}
       >
-        <span style={{ cursor: 'pointer' }} onClick={() => navigate('/sales')}>Program</span>
-        <span style={{ cursor: 'pointer' }} onClick={() => navigate('/settings')}>Settings</span>
-        <span style={{ cursor: 'pointer' }} onClick={() => navigate('/reports')}>Tools</span>
-        <span style={{ cursor: 'pointer' }}>Help</span>
+        {/* 1. Program Menu */}
+        <div style={{ position: 'relative' }}>
+          <span
+            onClick={() => setActiveMenu(activeMenu === 'program' ? null : 'program')}
+            style={{
+              padding: '2px 8px',
+              borderRadius: '3px',
+              cursor: 'pointer',
+              fontWeight: 600,
+              color: activeMenu === 'program' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              background: activeMenu === 'program' ? 'var(--bg-card-hover)' : 'transparent',
+            }}
+          >
+            Program
+          </span>
+          {activeMenu === 'program' && (
+            <div
+              style={{
+                position: 'absolute',
+                top: '25px',
+                left: 0,
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-medium)',
+                borderRadius: '4px',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
+                minWidth: '220px',
+                padding: '4px',
+                zIndex: 1000,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '2px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => { navigate('/sales'); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <span>Sales & Invoices List</span>
+                <kbd style={{ fontSize: '0.68rem', opacity: 0.6 }}>Ctrl+S</kbd>
+              </button>
+              <button
+                type="button"
+                onClick={() => { navigate('/sales?new=true'); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <span style={{ fontWeight: 600, color: 'var(--success)' }}>+ New Invoice</span>
+                <kbd style={{ fontSize: '0.68rem', opacity: 0.6 }}>F2</kbd>
+              </button>
+              <button
+                type="button"
+                onClick={() => { navigate('/customers/list'); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <span>Customers & Suppliers</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { navigate('/products'); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <span>Products & Price List</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { navigate('/inventory'); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <span>Purchases & Inventory</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { navigate('/payments'); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <span>Payment Receipts</span>
+              </button>
+              <div style={{ height: '1px', background: 'var(--border-subtle)', margin: '3px 0' }} />
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveMenu(null);
+                  showConfirm({
+                    type: 'confirm',
+                    title: 'Sign Out',
+                    message: 'Are you sure you want to exit the application?',
+                    confirmText: 'Sign Out',
+                    cancelText: 'Cancel',
+                    onConfirm: () => logout(),
+                  });
+                }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <span>Exit / Sign Out</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* 2. Settings Menu */}
+        <div style={{ position: 'relative' }}>
+          <span
+            onClick={() => setActiveMenu(activeMenu === 'settings' ? null : 'settings')}
+            style={{
+              padding: '2px 8px',
+              borderRadius: '3px',
+              cursor: 'pointer',
+              fontWeight: 600,
+              color: activeMenu === 'settings' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              background: activeMenu === 'settings' ? 'var(--bg-card-hover)' : 'transparent',
+            }}
+          >
+            Settings
+          </span>
+          {activeMenu === 'settings' && (
+            <div
+              style={{
+                position: 'absolute',
+                top: '25px',
+                left: 0,
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-medium)',
+                borderRadius: '4px',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
+                minWidth: '240px',
+                padding: '4px',
+                zIndex: 1000,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '2px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => { setIsThemeModalOpen(true); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%', fontWeight: 600 }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <Palette size={14} color="var(--primary-500)" />
+                <span>Customize Invoice Theme & Logo</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { navigate('/settings'); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <span>Company & Tax Profile</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { toggleTheme(); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <span>Toggle Dark / Light Mode</span>
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{theme === 'dark' ? 'Dark' : 'Light'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* 3. Tools Menu */}
+        <div style={{ position: 'relative' }}>
+          <span
+            onClick={() => setActiveMenu(activeMenu === 'tools' ? null : 'tools')}
+            style={{
+              padding: '2px 8px',
+              borderRadius: '3px',
+              cursor: 'pointer',
+              fontWeight: 600,
+              color: activeMenu === 'tools' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              background: activeMenu === 'tools' ? 'var(--bg-card-hover)' : 'transparent',
+            }}
+          >
+            Tools
+          </span>
+          {activeMenu === 'tools' && (
+            <div
+              style={{
+                position: 'absolute',
+                top: '25px',
+                left: 0,
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-medium)',
+                borderRadius: '4px',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
+                minWidth: '220px',
+                padding: '4px',
+                zIndex: 1000,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '2px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => { window.print(); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <Printer size={13} color="var(--primary-500)" />
+                  Print Current View
+                </span>
+                <kbd style={{ fontSize: '0.68rem', opacity: 0.6 }}>Ctrl+P</kbd>
+              </button>
+              <button
+                type="button"
+                onClick={() => { navigate('/reports/sales'); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <span>Sales & Tax Reports</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { navigate('/reports/profit'); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <span>Profit & Loss Overview</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { navigate('/reports/inventory'); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <span>Inventory & Stock Report</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* 4. Help Menu */}
+        <div style={{ position: 'relative' }}>
+          <span
+            onClick={() => setActiveMenu(activeMenu === 'help' ? null : 'help')}
+            style={{
+              padding: '2px 8px',
+              borderRadius: '3px',
+              cursor: 'pointer',
+              fontWeight: 600,
+              color: activeMenu === 'help' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              background: activeMenu === 'help' ? 'var(--bg-card-hover)' : 'transparent',
+            }}
+          >
+            Help
+          </span>
+          {activeMenu === 'help' && (
+            <div
+              style={{
+                position: 'absolute',
+                top: '25px',
+                left: 0,
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-medium)',
+                borderRadius: '4px',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
+                minWidth: '220px',
+                padding: '4px',
+                zIndex: 1000,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '2px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => { setHelpModalType('shortcuts'); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <Keyboard size={13} color="var(--primary-500)" />
+                <span>Keyboard Shortcuts Guide</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setHelpModalType('about'); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <Info size={13} color="var(--primary-500)" />
+                <span>About & License Info</span>
+              </button>
+            </div>
+          )}
+        </div>
 
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
           <button
@@ -339,6 +668,19 @@ export const AppLayout: React.FC = () => {
           <Outlet />
         </div>
       </main>
+
+      {/* Invoice Theme & Logo Customizer Modal */}
+      <InvoiceThemeModal
+        isOpen={isThemeModalOpen}
+        onClose={() => setIsThemeModalOpen(false)}
+      />
+
+      {/* Help & About Modal */}
+      <HelpModal
+        isOpen={!!helpModalType}
+        type={helpModalType || 'shortcuts'}
+        onClose={() => setHelpModalType(null)}
+      />
     </div>
   );
 };

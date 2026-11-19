@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Plus, Trash2, Building2,
   Tag, Truck, Coins, CheckCircle2,
-  X, FileText, ArrowLeft, Check
+  X, FileText, ArrowLeft, Check, Printer
 } from 'lucide-react';
 import { useInvoiceStore, type InvoiceRecord, type InvoiceLineItem } from '../../store/invoice.store';
 import { useCustomerStore, type Customer } from '../../store/customer.store';
@@ -14,6 +14,7 @@ interface InvoiceEditorProps {
   invoiceToEdit?: InvoiceRecord | null;
   onClose: () => void;
   onSaved?: (invoice: InvoiceRecord) => void;
+  onSavedAndPrint?: (invoice: InvoiceRecord) => void;
 }
 
 type AddressTab = 'billing' | 'shipping';
@@ -23,6 +24,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
   invoiceToEdit,
   onClose,
   onSaved,
+  onSavedAndPrint,
 }) => {
   const { addInvoice, updateInvoice, invoices } = useInvoiceStore();
   const { customers, addCustomer } = useCustomerStore();
@@ -366,7 +368,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
   };
 
   /* ── Save invoice ── */
-  const handleSave = () => {
+  const handleSave = (andPrint: boolean = false) => {
     if (!customerName.trim()) {
       toast.error('Customer name is required');
       return;
@@ -379,7 +381,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
     }));
 
     if (invoiceToEdit) {
-      updateInvoice(invoiceToEdit.id, {
+      const updatedData = {
         invoiceNumber,
         invoiceDate,
         dueDate,
@@ -412,9 +414,16 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
         amountDue: balance,
         message,
         additionalNotes,
-        status: balance <= 0 ? 'PAID' : totalPaid > 0 ? 'PARTIALLY_PAID' : 'ISSUED',
-      });
+        status: (balance <= 0 ? 'PAID' : totalPaid > 0 ? 'PARTIALLY_PAID' : 'ISSUED') as InvoiceRecord['status'],
+      };
+      updateInvoice(invoiceToEdit.id, updatedData);
+      const fullRecord: InvoiceRecord = { ...invoiceToEdit, ...updatedData };
       toast.success(`Invoice ${invoiceNumber} updated!`);
+      if (andPrint && onSavedAndPrint) {
+        onSavedAndPrint(fullRecord);
+      } else if (onSaved) {
+        onSaved(fullRecord);
+      }
       onClose();
     } else {
       const created = addInvoice({
@@ -456,8 +465,19 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
         additionalNotes,
         status: balance <= 0 ? 'PAID' : totalPaid > 0 ? 'PARTIALLY_PAID' : 'ISSUED',
       });
-      toast.success(`Invoice ${invoiceNumber} created successfully!`);
-      if (onSaved) onSaved(created);
+      toast.success(`Invoice ${invoiceNumber} created successfully!`, {
+        action: {
+          label: 'Print Now',
+          onClick: () => {
+            if (onSavedAndPrint) onSavedAndPrint(created);
+          },
+        },
+      });
+      if (andPrint && onSavedAndPrint) {
+        onSavedAndPrint(created);
+      } else if (onSaved) {
+        onSaved(created);
+      }
       onClose();
     }
   };
@@ -1001,8 +1021,8 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
                           </td>
                           <td style={{ padding: '0.3rem 0.25rem', textAlign: 'center' }}>
                             <select
-                              value={it.unit || 'pcs'}
-                              onChange={(e) => updateItem(it.id, { unit: e.target.value })}
+                              value={it.units || 'pcs'}
+                              onChange={(e) => updateItem(it.id, { units: e.target.value })}
                               style={{ ...inputStyle, padding: '0.2rem 0.25rem', width: 50, textAlign: 'center' }}
                             >
                               {['pcs', 'kg', 'g', 'lt', 'ml', 'mtr', 'sqft', 'hr', 'day', 'set', 'box', 'nos'].map((u) => (
@@ -1155,7 +1175,28 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
               </button>
               <button
                 type="button"
-                onClick={handleSave}
+                onClick={() => handleSave(true)}
+                title="Save invoice and open print preview"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  padding: '0.3rem 0.95rem',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'color-mix(in srgb, var(--primary-500) 15%, var(--bg-card))',
+                  color: 'var(--primary-500)',
+                  border: '1px solid var(--primary-500)',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <Printer size={13} />
+                <span>Save & Print</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSave(false)}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -1269,7 +1310,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
                   type="button"
                   onClick={() => {
                     if (!newCustName.trim()) return;
-                    const created = addCustomer({ name: newCustName.trim(), phone: newCustPhone, city: newCustCity, address: newCustAddress, email: '', taxId: '' });
+                    const created = addCustomer({ name: newCustName.trim(), phone: newCustPhone, city: newCustCity, address: newCustAddress, email: '', taxNumber: '' });
                     selectCustomer(created);
                     setShowAddCustomerModal(false);
                     setNewCustName(''); setNewCustPhone(''); setNewCustCity(''); setNewCustAddress('');
@@ -1438,7 +1479,28 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
 
             <button
               type="button"
-              onClick={handleSave}
+              onClick={() => handleSave(true)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                padding: '0.55rem 1.25rem',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--bg-card)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-medium)',
+                fontSize: '0.875rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <Printer size={16} color="var(--primary-500)" />
+              <span>Save & Print</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSave(false)}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -2341,7 +2403,28 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
 
             <button
               type="button"
-              onClick={handleSave}
+              onClick={() => handleSave(true)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                padding: '0.55rem 1.25rem',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--bg-card)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-medium)',
+                fontSize: '0.875rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <Printer size={16} color="var(--primary-500)" />
+              <span>Save & Print</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSave(false)}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -2501,7 +2584,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
               {/* Bottom Final CTA */}
               <button
                 type="button"
-                onClick={handleSave}
+                onClick={() => handleSave(false)}
                 style={{
                   marginTop: '0.5rem',
                   padding: '0.75rem 1rem',
