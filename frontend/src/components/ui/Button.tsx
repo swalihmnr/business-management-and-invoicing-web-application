@@ -5,6 +5,7 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   icon?: React.ReactNode;
+  isLoading?: boolean;
 }
 
 export const Button: React.FC<ButtonProps> = ({
@@ -12,6 +13,8 @@ export const Button: React.FC<ButtonProps> = ({
   variant = 'primary',
   size = 'md',
   icon,
+  isLoading = false,
+  disabled,
   className = '',
   ...props
 }) => {
@@ -30,9 +33,13 @@ export const Button: React.FC<ButtonProps> = ({
       : '';
 
   return (
-    <button className={`${styles.button} ${variantClass} ${sizeClass} ${className}`} {...props}>
+    <button
+      className={`${styles.button} ${variantClass} ${sizeClass} ${className}`}
+      disabled={disabled || isLoading}
+      {...props}
+    >
       {icon && <span>{icon}</span>}
-      {children}
+      {isLoading ? 'Please wait...' : children}
     </button>
   );
 };

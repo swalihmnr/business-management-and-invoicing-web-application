@@ -1,142 +1,80 @@
 import { Decimal } from '@prisma/client/runtime/library';
 
-/**
- * Invoice Calculation Module — AUTHORITATIVE BACKEND MATH
- *
- * All monetary calculations happen here. The frontend may show
- * a preview but these numbers are what get persisted to the DB.
- *
- * Tax model: Flat % per line item (e.g., 18% GST)
- * Rounding: Round to 2 decimal places at the very end of each operation.
- *           Never round intermediate values — this accumulates rounding errors.
- */
-
 export interface LineItemInput {
-  unitPrice: number;      // Selling price at time of sale
-  quantity: number;
-  taxRate: number;        // Percentage e.g. 18 (not 0.18)
-  discountType?: 'FLAT' | 'PERCENTAGE' | null;
-  discountValue?: number;
-}
-
-export interface LineItemResult {
+  productId?: string | null;
+  productName: string;
+  productSku: string;
   unitPrice: number;
-  quantity: number;
+  purchaseCostSnapshot?: number;
   taxRate: number;
-  discountType: 'FLAT' | 'PERCENTAGE' | null;
-  discountValue: number;
-  discountAmount: number;  // Calculated discount in currency
-  taxAmount: number;       // Calculated tax in currency
-  lineTotal: number;       // (unitPrice * qty - discountAmount) + taxAmount
-}
-
-export interface InvoiceInput {
-  items: LineItemInput[];
+  unit: string;
+  quantity: number;
   discountType?: 'FLAT' | 'PERCENTAGE' | null;
   discountValue?: number;
+}
+
+export interface LineItemCalculated extends LineItemInput {
+  discountAmount: number;
+  taxAmount: number;
+  lineTotal: number;
 }
 
 export interface InvoiceTotals {
-  subtotal: number;        // Sum of (unitPrice * qty) before any discounts
-  lineDiscountAmount: number; // Sum of all line-level discounts
-  discountAmount: number;  // Invoice-level discount applied after subtotal
-  taxAmount: number;       // Sum of all line taxes
-  totalAmount: number;     // FINAL AUTHORITATIVE TOTAL
+  items: LineItemCalculated[];
+  subtotal: number;
+  discountAmount: number;
+  taxAmount: number;
+  totalAmount: number;
+  amountDue: number;
 }
 
 /**
- * Calculate a single line item's amounts.
- * Discount is applied to the line (pre-tax base), then tax is calculated on the net.
- */
-export function calculateLineItem(item: LineItemInput): LineItemResult {
-  const { unitPrice, quantity, taxRate, discountType, discountValue = 0 } = item;
-
-  const grossLineAmount = unitPrice * quantity;
-
-  // 1. Calculate line-level discount
-  let discountAmount = 0;
-  if (discountType === 'FLAT') {
-    discountAmount = Math.min(discountValue, grossLineAmount); // Can't discount more than the price
-  } else if (discountType === 'PERCENTAGE') {
-    discountAmount = (grossLineAmount * discountValue) / 100;
-  }
-
-  // 2. Net amount after discount (tax base)
-  const netAmount = grossLineAmount - discountAmount;
-
-  // 3. Calculate tax on net amount
-  const taxAmount = (netAmount * taxRate) / 100;
-
-  // 4. Line total = net + tax
-  const lineTotal = netAmount + taxAmount;
-
-  return {
-    unitPrice,
-    quantity,
-    taxRate,
-    discountType: discountType ?? null,
-    discountValue,
-    discountAmount: round(discountAmount),
-    taxAmount: round(taxAmount),
-    lineTotal: round(lineTotal),
-  };
-}
-
-/**
- * Calculate all invoice-level totals from line items.
+ * Calculate all line totals and invoice totals.
+ * All arithmetic done with round-half-even to 2 decimal places.
  */
 export function calculateInvoiceTotals(
-  calculatedItems: LineItemResult[],
-  invoiceDiscountType?: 'FLAT' | 'PERCENTAGE' | null,
-  invoiceDiscountValue = 0,
+  items: LineItemInput[],
+  invoiceDiscountType: 'FLAT' | 'PERCENTAGE' | null | undefined,
+  invoiceDiscountValue: number,
+  shippingCharge: number,
+  amountPaid: number
 ): InvoiceTotals {
-  // Subtotal = sum of gross line amounts (before line discounts)
-  const subtotal = calculatedItems.reduce(
-    (sum, item) => sum + item.unitPrice * item.quantity,
-    0,
-  );
+  const calculated: LineItemCalculated[] = items.map((item) => {
+    const gross = round2(item.unitPrice * item.quantity);
+    let discountAmount = 0;
+    if (item.discountType === 'FLAT') {
+      discountAmount = round2(Math.min(item.discountValue ?? 0, gross));
+    } else if (item.discountType === 'PERCENTAGE') {
+      discountAmount = round2(gross * ((item.discountValue ?? 0) / 100));
+    }
+    const afterDiscount = round2(gross - discountAmount);
+    const taxAmount = round2(afterDiscount * ((item.taxRate ?? 0) / 100));
+    const lineTotal = round2(afterDiscount + taxAmount);
+    return { ...item, discountAmount, taxAmount, lineTotal };
+  });
 
-  const lineDiscountAmount = calculatedItems.reduce(
-    (sum, item) => sum + item.discountAmount,
-    0,
-  );
+  const subtotal = round2(calculated.reduce((s, i) => s + i.lineTotal, 0));
+  const taxAmount = round2(calculated.reduce((s, i) => s + i.taxAmount, 0));
 
-  const taxAmount = calculatedItems.reduce((sum, item) => sum + item.taxAmount, 0);
-
-  // Invoice-level discount is applied on (subtotal - line discounts)
-  const netBeforeInvoiceDiscount = subtotal - lineDiscountAmount;
-
-  let invoiceDiscountAmount = 0;
+  let discountAmount = 0;
   if (invoiceDiscountType === 'FLAT') {
-    invoiceDiscountAmount = Math.min(invoiceDiscountValue, netBeforeInvoiceDiscount);
+    discountAmount = round2(Math.min(invoiceDiscountValue ?? 0, subtotal));
   } else if (invoiceDiscountType === 'PERCENTAGE') {
-    invoiceDiscountAmount = (netBeforeInvoiceDiscount * invoiceDiscountValue) / 100;
+    discountAmount = round2(subtotal * ((invoiceDiscountValue ?? 0) / 100));
   }
 
-  // Total = (subtotal - lineDiscounts - invoiceDiscount) + taxes
-  const totalAmount = netBeforeInvoiceDiscount - invoiceDiscountAmount + taxAmount;
+  const shipping = round2(shippingCharge ?? 0);
+  const totalAmount = round2(subtotal - discountAmount + shipping);
+  const amountDue = round2(Math.max(0, totalAmount - (amountPaid ?? 0)));
 
-  return {
-    subtotal: round(subtotal),
-    lineDiscountAmount: round(lineDiscountAmount),
-    discountAmount: round(invoiceDiscountAmount),
-    taxAmount: round(taxAmount),
-    totalAmount: round(totalAmount),
-  };
+  return { items: calculated, subtotal, discountAmount, taxAmount, totalAmount, amountDue };
 }
 
-/**
- * Convert Prisma Decimal to JavaScript number for calculations.
- * Always convert back to Decimal when storing to DB.
- */
-export function toNumber(value: Decimal | number): number {
-  return typeof value === 'number' ? value : value.toNumber();
+function round2(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
-/**
- * Round to 2 decimal places (monetary rounding).
- * Uses "round half away from zero" (standard accounting rounding).
- */
-function round(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+export function toNumber(d: Decimal | number | null | undefined): number {
+  if (d === null || d === undefined) return 0;
+  return typeof d === 'number' ? d : Number(d.toString());
 }

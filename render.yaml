@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: bizinvoice-licensing-server
+    runtime: node
+    plan: free
+    rootDir: licensing-server
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "6060"
+      - key: APP_NAME
+        value: bizinvoice-licensing-server
+      - key: TRUST_PROXY
+        value: "true"
+      - key: LICENSE_ACTIVE_KEY_ID
+        value: ed25519-v1
+      - key: RATE_LIMIT_MAX
+        value: "5000"
+      - key: AUTH_RATE_LIMIT_MAX
+        value: "150"
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        value: swalimohd048@gmail.com
+      - key: SMTP_FROM
+        value: "BizInvoice Admin <swalimohd048@gmail.com>"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: LICENSE_PRIVATE_KEY_PEM
+        sync: false
+      - key: LICENSE_PUBLIC_KEYS_JSON
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+

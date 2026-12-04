@@ -34,6 +34,21 @@ export const errorHandler: ErrorRequestHandler = (
   } else if (err.name === 'TokenExpiredError') {
     statusCode = 401;
     message = 'Authentication token expired';
+  } else if (
+    err.name === 'PrismaClientInitializationError' ||
+    (err as any)?.code === 'P1001' ||
+    (err as any)?.code === 'ECONNREFUSED' ||
+    /Can't reach database server/i.test(err.message || '')
+  ) {
+    statusCode = 503;
+    message =
+      'Cannot connect to PostgreSQL database. Start PostgreSQL (port 5433) and verify DATABASE_URL.';
+  } else if ((err as any)?.code === 'P2002') {
+    statusCode = 409;
+    message = 'A record with these unique details already exists.';
+  } else if ((err as any)?.code === 'P2021') {
+    statusCode = 503;
+    message = 'Database tables are not migrated yet. Run `npx prisma migrate deploy` in backend.';
   } else {
     // Unexpected error - log details internally
     logger.error({ err, path: req.path, method: req.method }, 'Unhandled Exception');

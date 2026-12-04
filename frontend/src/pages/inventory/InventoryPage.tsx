@@ -69,28 +69,51 @@ interface AdjustModalProps {
   onClose: () => void;
 }
 const AdjustModal: React.FC<AdjustModalProps> = ({ product, onClose }) => {
-  const { updateProduct } = useProductStore();
+  const { fetchProducts } = useProductStore();
   const [qty, setQty] = useState(0);
   const [reason, setReason] = useState('');
   const [mode, setMode] = useState<'add' | 'subtract'>('add');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (qty <= 0) {
-      toast.error('Quantity must be greater than zero');
+    if (isSubmitting) return;
+
+    if (!Number.isInteger(qty) || qty <= 0) {
+      toast.error('Quantity must be a whole number greater than zero');
       return;
     }
-    const newStock =
-      mode === 'add'
-        ? product.stock + qty
-        : Math.max(0, product.stock - qty);
+    if (mode === 'subtract' && qty > product.stock) {
+      toast.error(`Cannot remove ${qty} ${product.unit} — current stock is only ${product.stock} ${product.unit}`);
+      return;
+    }
+    const trimmedReason = reason.trim();
+    if (!trimmedReason) {
+      toast.error('Please provide a reason for this stock adjustment');
+      return;
+    }
 
-    updateProduct(product.id, { stock: newStock });
-    toast.success(
-      `${product.name}: stock ${mode === 'add' ? 'increased' : 'reduced'} by ${qty} → now ${newStock} ${product.unit}`,
-      { description: reason || undefined }
-    );
-    onClose();
+    setIsSubmitting(true);
+    try {
+      const { apiClient } = await import('../../api/axios');
+      await apiClient.post('/inventory/adjust', {
+        productId: product.id,
+        type: mode === 'add' ? 'MANUAL_ADD' : 'MANUAL_SUBTRACT',
+        quantity: qty,
+        reason: trimmedReason,
+      });
+      await fetchProducts();
+      const newStock = mode === 'add' ? product.stock + qty : product.stock - qty;
+      toast.success(
+        `${product.name}: stock ${mode === 'add' ? 'increased' : 'reduced'} by ${qty} → now ${newStock} ${product.unit}`,
+        { description: trimmedReason }
+      );
+      onClose();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to adjust stock');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -197,10 +220,11 @@ const AdjustModal: React.FC<AdjustModalProps> = ({ product, onClose }) => {
 
           <div>
             <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-              Reason / Notes (optional)
+              Reason / Notes *
             </label>
             <input
               type="text"
+              required
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="e.g. Restock received, damaged goods, manual correction..."
@@ -236,10 +260,10 @@ const AdjustModal: React.FC<AdjustModalProps> = ({ product, onClose }) => {
           )}
 
           <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.25rem' }}>
-            <Button type="button" variant="secondary" onClick={onClose} style={{ flex: 1 }}>
+            <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting} style={{ flex: 1 }}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" style={{ flex: 1 }}>
+            <Button type="submit" variant="primary" isLoading={isSubmitting} style={{ flex: 1 }}>
               Apply Adjustment
             </Button>
           </div>

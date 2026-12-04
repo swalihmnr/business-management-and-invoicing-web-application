@@ -1,0 +1,90 @@
+name: Build Cross-Platform Desktop Packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  verify-licensing-server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: |
+          npm --prefix licensing-server ci
+          npm --prefix licensing-server run build
+          npm --prefix licensing-server test
+          npm --prefix backend ci
+          npm --prefix backend run build
+          npm --prefix backend test
+          npm --prefix admin-portal ci
+          npm --prefix admin-portal run build
+
+  build-desktop:
+    needs: verify-licensing-server
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            script: dist:linux
+          - os: windows-latest
+            script: dist:win
+          - os: macos-latest
+            script: dist:mac
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: |
+          npm --prefix frontend ci
+          npm --prefix backend ci
+          npm --prefix backend run db:generate
+          npm --prefix agent ci
+          npm --prefix desktop ci
+
+      - name: Prepare embedded PostgreSQL & run desktop tests
+        run: |
+          npm --prefix desktop run prepare:pg
+          npm --prefix desktop run build
+          npm --prefix desktop test
+
+      - name: Build & sign desktop installers (${{ matrix.os }})
+        env:
+          # Hosted licensing server API URL (e.g. https://bizinvoice-licensing-server.onrender.com/api)
+          BIZINVOICE_LICENSING_API_URL: ${{ secrets.BIZINVOICE_LICENSING_API_URL }}
+          # Embed only PUBLIC Ed25519 verification keys in desktop releases
+          BIZINVOICE_LICENSE_PUBLIC_KEYS_JSON: ${{ secrets.BIZINVOICE_LICENSE_PUBLIC_KEYS_JSON }}
+          # Windows Authenticode or macOS Developer ID certificate (base64 p12/pfx) & password
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          # macOS Notarization credentials
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npm --prefix desktop run ${{ matrix.script }}
+
+      - name: Upload installer & checksum artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: bizinvoice-${{ matrix.os }}
+          path: |
+            desktop/release/*.AppImage
+            desktop/release/*.deb
+            desktop/release/*.exe
+            desktop/release/*.dmg
+            desktop/release/*.zip
+            desktop/release/SHA256SUMS.txt

@@ -1,0 +1,16 @@
+[Unit]
+Description=BizInvoice Local PostgreSQL 17 Database
+After=network.target
+
+[Service]
+Type=forking
+User=swalimnr
+ExecStart=/usr/lib/postgresql/17/bin/pg_ctl -D "/home/swalimnr/Documents/invoice sowftware/.local_db" -l "/home/swalimnr/Documents/invoice sowftware/.local_db/logfile.log" start
+ExecStop=/usr/lib/postgresql/17/bin/pg_ctl -D "/home/swalimnr/Documents/invoice sowftware/.local_db" stop
+PIDFile=/home/swalimnr/Documents/invoice sowftware/.local_db/postmaster.pid
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+

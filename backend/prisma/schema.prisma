@@ -1,10 +1,11 @@
 // ============================================================
-// Prisma Schema — Business Management & Invoicing MVP
+// Prisma Schema — Business Management & Invoicing
 // Database: PostgreSQL 17
 // ============================================================
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "windows"]
 }
 
 datasource db {
@@ -16,12 +17,28 @@ datasource db {
 // ENUMS
 // ============================================================
 
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  ACCOUNTANT
+  EMPLOYEE
+  READONLY
+}
+
 enum InvoiceStatus {
   DRAFT
   ISSUED
   PARTIALLY_PAID
   PAID
   CANCELLED
+}
+
+enum DocumentType {
+  INVOICE
+  QUOTATION
+  PROFORMA
+  CREDIT_INVOICE
 }
 
 enum PaymentMethod {
@@ -39,10 +56,42 @@ enum DiscountType {
 }
 
 enum InventoryTransactionType {
-  SALE              // Deduction from invoice creation
-  MANUAL_ADD        // Manual restock
-  MANUAL_SUBTRACT   // Manual correction
-  SALE_REVERSAL     // Reversal when invoice is cancelled
+  SALE
+  MANUAL_ADD
+  MANUAL_SUBTRACT
+  SALE_REVERSAL
+}
+
+enum AuditAction {
+  LOGIN
+  LOGOUT
+  LOGIN_FAILED
+  REGISTER
+  PASSWORD_CHANGED
+  PASSWORD_RESET
+  USER_CREATED
+  USER_UPDATED
+  USER_ACTIVATED
+  USER_DEACTIVATED
+  USER_SUSPENDED
+  ROLE_CHANGED
+  INVOICE_CREATED
+  INVOICE_UPDATED
+  INVOICE_DELETED
+  INVOICE_CANCELLED
+  PAYMENT_RECORDED
+  PAYMENT_DELETED
+  CUSTOMER_CREATED
+  CUSTOMER_UPDATED
+  CUSTOMER_DELETED
+  PRODUCT_CREATED
+  PRODUCT_UPDATED
+  PRODUCT_DELETED
+  CATEGORY_CREATED
+  CATEGORY_UPDATED
+  CATEGORY_DELETED
+  BUSINESS_UPDATED
+  INVENTORY_ADJUSTED
 }
 
 // ============================================================
@@ -54,27 +103,50 @@ model User {
   email        String    @unique
   passwordHash String    @map("password_hash")
   name         String
-  isActive     Boolean   @default(true) @map("is_active")
+  role         UserRole  @default(ADMIN)
+  isActive     Boolean   @default(true)  @map("is_active")
+  isSuspended  Boolean   @default(false) @map("is_suspended")
+  lastLoginAt  DateTime? @map("last_login_at")
   createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  updatedAt    DateTime  @updatedAt      @map("updated_at")
 
   // Relations
   business              Business?
+  refreshTokens         RefreshToken[]
   inventoryTransactions InventoryTransaction[]
+  auditLogs             AuditLog[]
 
   @@map("users")
 }
 
 // ============================================================
+// REFRESH TOKENS — for secure token rotation
+// ============================================================
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  revokedAt DateTime? @map("revoked_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@map("refresh_tokens")
+}
+
+// ============================================================
 // BUSINESSES
-// One user owns one business in MVP.
-// Schema designed for 1:N in future (business_id on User).
 // ============================================================
 
 model Business {
   id           String   @id @default(uuid())
   userId       String   @unique @map("user_id")
   name         String
+  tagline      String?
   addressLine1 String?  @map("address_line1")
   addressLine2 String?  @map("address_line2")
   city         String?
@@ -84,15 +156,25 @@ model Business {
   phone        String?
   email        String?
   website      String?
-  taxNumber    String?  @map("tax_number")   // GST number
+  taxNumber    String?  @map("tax_number")
+  panNumber    String?  @map("pan_number")
   currency     String   @default("INR")
-  // Invoice number prefix e.g. "INV" → INV-0001
-  invoicePrefix    String  @default("INV") @map("invoice_prefix")
-  invoiceCounter   Int     @default(0)     @map("invoice_counter")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  logoUrl      String?  @map("logo_url")
+  // Invoice settings
+  invoicePrefix   String  @default("INV") @map("invoice_prefix")
+  invoiceCounter  Int     @default(0)     @map("invoice_counter")
+  // Bank details
+  bankName        String? @map("bank_name")
+  bankAccountName String? @map("bank_account_name")
+  bankAccountNo   String? @map("bank_account_no")
+  bankIfsc        String? @map("bank_ifsc")
+  upiId           String? @map("upi_id")
+  // Terms
+  defaultTerms         String? @map("default_terms")
+  invoiceFieldSettings Json?   @map("invoice_field_settings")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt      @map("updated_at")
 
-  // Relations
   user                  User                   @relation(fields: [userId], references: [id])
   customers             Customer[]
   categories            Category[]
@@ -100,6 +182,7 @@ model Business {
   invoices              Invoice[]
   payments              Payment[]
   inventoryTransactions InventoryTransaction[]
+  auditLogs             AuditLog[]
 
   @@map("businesses")
 }
@@ -115,18 +198,16 @@ model Customer {
   phone        String?
   email        String?
   addressLine1 String?   @map("address_line1")
-  addressLine2 String?   @map("address_line2")
   city         String?
   state        String?
   pincode      String?
-  taxNumber    String?   @map("tax_number")   // Customer GST number
+  taxNumber    String?   @map("tax_number")
   notes        String?
-  isActive     Boolean   @default(true) @map("is_active")
+  isActive     Boolean   @default(true)  @map("is_active")
   createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
-  deletedAt    DateTime? @map("deleted_at")  // Soft delete
+  updatedAt    DateTime  @updatedAt      @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
 
-  // Relations
   business Business  @relation(fields: [businessId], references: [id])
   invoices Invoice[]
 
@@ -144,12 +225,12 @@ model Category {
   businessId  String    @map("business_id")
   name        String
   description String?
-  isActive    Boolean   @default(true) @map("is_active")
+  color       String?   @default("#6366f1")
+  isActive    Boolean   @default(true)  @map("is_active")
   createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
+  updatedAt   DateTime  @updatedAt      @map("updated_at")
 
-  // Relations
-  business Business @relation(fields: [businessId], references: [id])
+  business Business  @relation(fields: [businessId], references: [id])
   products Product[]
 
   @@unique([businessId, name])
@@ -159,36 +240,31 @@ model Category {
 
 // ============================================================
 // PRODUCTS
-// Business Rule: Never hard-delete products.
-// deletedAt is used for soft deletion.
-// Historical invoice_items preserve product snapshot data.
 // ============================================================
 
 model Product {
-  id                 String    @id @default(uuid())
-  businessId         String    @map("business_id")
-  categoryId         String?   @map("category_id")
-  name               String
-  sku                String
-  description        String?
-  sellingPrice       Decimal   @map("selling_price")   @db.Decimal(12, 2)
-  purchasePrice      Decimal?  @map("purchase_price")  @db.Decimal(12, 2)
-  taxRate            Decimal   @default(0) @map("tax_rate") @db.Decimal(5, 2)  // Percentage e.g. 18.00
-  unit               String    @default("pcs")          // pcs, kg, ltr, box
-  stockQuantity      Int       @default(0) @map("stock_quantity")
-  lowStockThreshold  Int       @default(10) @map("low_stock_threshold")
-  isActive           Boolean   @default(true) @map("is_active")
-  createdAt          DateTime  @default(now()) @map("created_at")
-  updatedAt          DateTime  @updatedAt @map("updated_at")
-  deletedAt          DateTime? @map("deleted_at")  // Soft delete
+  id                String    @id @default(uuid())
+  businessId        String    @map("business_id")
+  categoryId        String?   @map("category_id")
+  name              String
+  sku               String
+  description       String?
+  sellingPrice      Decimal   @map("selling_price")  @db.Decimal(12, 2)
+  purchasePrice     Decimal?  @map("purchase_price") @db.Decimal(12, 2)
+  taxRate           Decimal   @default(0) @map("tax_rate") @db.Decimal(5, 2)
+  unit              String    @default("pcs")
+  stockQuantity     Int       @default(0) @map("stock_quantity")
+  lowStockThreshold Int       @default(10) @map("low_stock_threshold")
+  isActive          Boolean   @default(true)  @map("is_active")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt      @map("updated_at")
+  deletedAt         DateTime? @map("deleted_at")
 
-  // Relations
   business              Business               @relation(fields: [businessId], references: [id])
   category              Category?              @relation(fields: [categoryId], references: [id])
   invoiceItems          InvoiceItem[]
   inventoryTransactions InventoryTransaction[]
 
-  // SKU must be unique per business (only among non-deleted products)
   @@unique([businessId, sku])
   @@index([businessId])
   @@index([businessId, isActive])
@@ -197,37 +273,46 @@ model Product {
 
 // ============================================================
 // INVOICES
-// Business Rule: totals are ALWAYS calculated by the backend.
-// The frontend may show a live preview but backend recalculates.
 // ============================================================
 
 model Invoice {
-  id             String        @id @default(uuid())
-  businessId     String        @map("business_id")
-  customerId     String        @map("customer_id")
-  invoiceNumber  String        @map("invoice_number")
-  invoiceDate    DateTime      @map("invoice_date")
-  dueDate        DateTime?     @map("due_date")
-  status         InvoiceStatus @default(ISSUED)
-  notes          String?
+  id            String        @id @default(uuid())
+  businessId    String        @map("business_id")
+  customerId    String        @map("customer_id")
+  invoiceNumber String        @map("invoice_number")
+  invoiceDate   DateTime      @map("invoice_date")
+  dueDate       DateTime?     @map("due_date")
+  documentType  DocumentType  @default(INVOICE) @map("document_type")
+  status        InvoiceStatus @default(ISSUED)
+  notes         String?
+  salesperson   String?
+  purchaseOrder String?       @map("purchase_order")
 
-  // Invoice-level discount (applied after subtotal)
-  discountType   DiscountType? @map("discount_type")
-  discountValue  Decimal       @default(0) @map("discount_value")  @db.Decimal(12, 2)
+  // Shipping
+  shippingRecipient String? @map("shipping_recipient")
+  shippingPhone     String? @map("shipping_phone")
+  shippingAddress   String? @map("shipping_address")
+  shippingCity      String? @map("shipping_city")
+  shippingState     String? @map("shipping_state")
+  shippingPincode   String? @map("shipping_pincode")
+  shippingCharge    Decimal @default(0) @map("shipping_charge") @db.Decimal(12, 2)
 
-  // Calculated totals (all computed by backend — authoritative)
-  subtotal       Decimal  @map("subtotal")        @db.Decimal(12, 2)  // Sum of line totals before invoice discount
-  discountAmount Decimal  @default(0) @map("discount_amount") @db.Decimal(12, 2)  // Calculated invoice discount
-  taxAmount      Decimal  @default(0) @map("tax_amount")      @db.Decimal(12, 2)  // Sum of all line taxes
-  totalAmount    Decimal  @map("total_amount")    @db.Decimal(12, 2)  // AUTHORITATIVE FINAL TOTAL
-  amountPaid     Decimal  @default(0) @map("amount_paid")     @db.Decimal(12, 2)
-  amountDue      Decimal  @map("amount_due")      @db.Decimal(12, 2)  // Always = totalAmount - amountPaid
+  // Invoice-level discount
+  discountType  DiscountType? @map("discount_type")
+  discountValue Decimal       @default(0) @map("discount_value") @db.Decimal(12, 2)
 
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
-  cancelledAt  DateTime? @map("cancelled_at")
+  // Calculated totals — always set by backend
+  subtotal       Decimal @map("subtotal")        @db.Decimal(12, 2)
+  discountAmount Decimal @default(0) @map("discount_amount") @db.Decimal(12, 2)
+  taxAmount      Decimal @default(0) @map("tax_amount")      @db.Decimal(12, 2)
+  totalAmount    Decimal @map("total_amount")    @db.Decimal(12, 2)
+  amountPaid     Decimal @default(0) @map("amount_paid")     @db.Decimal(12, 2)
+  amountDue      Decimal @map("amount_due")      @db.Decimal(12, 2)
 
-  // Relations
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt      @map("updated_at")
+  cancelledAt DateTime? @map("cancelled_at")
+
   business Business     @relation(fields: [businessId], references: [id])
   customer Customer     @relation(fields: [customerId], references: [id])
   items    InvoiceItem[]
@@ -243,38 +328,31 @@ model Invoice {
 
 // ============================================================
 // INVOICE ITEMS
-// Business Rule: ALL fields are SNAPSHOTS at time of sale.
-// Never derive historical values from the current product record.
-// product_id is nullable to handle deleted products safely.
 // ============================================================
 
 model InvoiceItem {
-  id           String  @id @default(uuid())
-  invoiceId    String  @map("invoice_id")
-  productId    String? @map("product_id")  // Nullable — product may be soft-deleted
+  id        String  @id @default(uuid())
+  invoiceId String  @map("invoice_id")
+  productId String? @map("product_id")
 
-  // ---- HISTORICAL SNAPSHOTS (immutable after creation) ----
-  productName          String  @map("product_name")            // Product name at time of sale
-  productSku           String  @map("product_sku")             // SKU at time of sale
-  unitPrice            Decimal @map("unit_price")              @db.Decimal(12, 2)  // Selling price at time of sale
-  purchaseCostSnapshot Decimal @default(0) @map("purchase_cost_snapshot") @db.Decimal(12, 2)  // Cost/purchase price at time of sale (for profit reports). DEFAULT 0 = cost unknown for historical records.
-  taxRate              Decimal @map("tax_rate")                @db.Decimal(5, 2)   // Tax rate at time of sale
+  productName          String  @map("product_name")
+  productSku           String  @map("product_sku")
+  unitPrice            Decimal @map("unit_price")             @db.Decimal(12, 2)
+  purchaseCostSnapshot Decimal @default(0) @map("purchase_cost_snapshot") @db.Decimal(12, 2)
+  taxRate              Decimal @map("tax_rate")               @db.Decimal(5, 2)
   unit                 String  @default("pcs")
 
-  // ---- PER-LINE INPUTS ----
-  quantity       Int
-  discountType   DiscountType? @map("discount_type")
-  discountValue  Decimal  @default(0) @map("discount_value")  @db.Decimal(12, 2)
+  quantity      Int
+  discountType  DiscountType? @map("discount_type")
+  discountValue Decimal       @default(0) @map("discount_value") @db.Decimal(12, 2)
 
-  // ---- PER-LINE CALCULATED (backend only) ----
-  discountAmount Decimal  @default(0) @map("discount_amount") @db.Decimal(12, 2)
-  taxAmount      Decimal  @default(0) @map("tax_amount")      @db.Decimal(12, 2)
-  lineTotal      Decimal  @map("line_total")    @db.Decimal(12, 2)  // (unitPrice * qty - discount) + tax
+  discountAmount Decimal @default(0) @map("discount_amount") @db.Decimal(12, 2)
+  taxAmount      Decimal @default(0) @map("tax_amount")      @db.Decimal(12, 2)
+  lineTotal      Decimal @map("line_total")                  @db.Decimal(12, 2)
 
   createdAt DateTime @default(now()) @map("created_at")
 
-  // Relations
-  invoice Invoice  @relation(fields: [invoiceId], references: [id])
+  invoice Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   product Product? @relation(fields: [productId], references: [id])
 
   @@index([invoiceId])
@@ -292,22 +370,21 @@ model Payment {
   amount          Decimal       @db.Decimal(12, 2)
   paymentDate     DateTime      @map("payment_date")
   paymentMethod   PaymentMethod @map("payment_method")
-  referenceNumber String?       @map("reference_number")  // UPI txn ID, cheque no.
+  referenceNumber String?       @map("reference_number")
   notes           String?
   createdAt       DateTime      @default(now()) @map("created_at")
 
-  // Relations
   invoice  Invoice  @relation(fields: [invoiceId], references: [id])
   business Business @relation(fields: [businessId], references: [id])
 
   @@index([invoiceId])
   @@index([businessId])
+  @@index([businessId, paymentDate])
   @@map("payments")
 }
 
 // ============================================================
 // INVENTORY TRANSACTIONS
-// Full audit trail of every stock movement.
 // ============================================================
 
 model InventoryTransaction {
@@ -315,16 +392,15 @@ model InventoryTransaction {
   businessId      String                   @map("business_id")
   productId       String                   @map("product_id")
   transactionType InventoryTransactionType @map("transaction_type")
-  quantityChange  Int                      @map("quantity_change")  // Positive = added, Negative = deducted
-  quantityBefore  Int                      @map("quantity_before")  // Stock snapshot before change
-  quantityAfter   Int                      @map("quantity_after")   // Stock snapshot after change
-  referenceType   String?                  @map("reference_type")   // 'INVOICE' | 'MANUAL'
-  referenceId     String?                  @map("reference_id")     // invoiceId or null
-  reason          String?                  // For manual adjustments
+  quantityChange  Int                      @map("quantity_change")
+  quantityBefore  Int                      @map("quantity_before")
+  quantityAfter   Int                      @map("quantity_after")
+  referenceType   String?                  @map("reference_type")
+  referenceId     String?                  @map("reference_id")
+  reason          String?
   createdAt       DateTime                 @default(now()) @map("created_at")
   createdBy       String                   @map("created_by")
 
-  // Relations
   business Business @relation(fields: [businessId], references: [id])
   product  Product  @relation(fields: [productId], references: [id])
   user     User     @relation(fields: [createdBy], references: [id])
@@ -333,4 +409,50 @@ model InventoryTransaction {
   @@index([businessId])
   @@index([referenceId])
   @@map("inventory_transactions")
+}
+
+// ============================================================
+// AUDIT LOGS
+// ============================================================
+
+model AuditLog {
+  id           String      @id @default(uuid())
+  userId       String?     @map("user_id")
+  businessId   String?     @map("business_id")
+  action       AuditAction
+  resourceType String?     @map("resource_type")
+  resourceId   String?     @map("resource_id")
+  metadata     Json?
+  ipAddress    String?     @map("ip_address")
+  userAgent    String?     @map("user_agent")
+  createdAt    DateTime    @default(now()) @map("created_at")
+
+  user     User?     @relation(fields: [userId], references: [id])
+  business Business? @relation(fields: [businessId], references: [id])
+
+  @@index([userId])
+  @@index([businessId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model PasswordResetOtp {
+  id                String    @id @default(uuid())
+  email             String
+  purpose           String    @default("password_reset")
+  otpHash           String    @map("otp_hash")
+  resetTokenHash    String?   @map("reset_token_hash")
+  attempts          Int       @default(0)
+  maxAttempts       Int       @default(5) @map("max_attempts")
+  expiresAt         DateTime  @map("expires_at")
+  resendAvailableAt DateTime  @map("resend_available_at")
+  verifiedAt        DateTime? @map("verified_at")
+  consumedAt        DateTime? @map("consumed_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  @@index([email])
+  @@index([email, consumedAt, expiresAt])
+  @@index([email, purpose, consumedAt, expiresAt])
+  @@map("password_reset_otps")
 }

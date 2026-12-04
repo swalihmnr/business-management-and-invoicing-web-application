@@ -1,0 +1,19 @@
+[Unit]
+Description=BizInvoice Remote Backup Agent
+After=network-online.target bizinvoice-db.service tailscaled.service
+Wants=network-online.target bizinvoice-db.service
+
+[Service]
+Type=simple
+User=swalimnr
+WorkingDirectory=/home/swalimnr/Documents/invoice sowftware/agent
+ExecStart=/usr/bin/node "/home/swalimnr/Documents/invoice sowftware/agent/dist/agent.js"
+Restart=always
+RestartSec=10
+Environment=NODE_ENV=production
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+

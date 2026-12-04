@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { apiClient } from '../api/axios';
+import { useCategoryStore } from './category.store';
 
 export interface ProductItem {
   id: string;
@@ -12,199 +14,115 @@ export interface ProductItem {
   taxRate: number;
   unit: string;
   category?: string;
+  categoryId?: string | null;
 }
 
 interface ProductStore {
   products: ProductItem[];
-  addProduct: (product: Omit<ProductItem, 'id'>) => ProductItem;
-  updateProduct: (id: string, updates: Partial<ProductItem>) => void;
-  deleteProduct: (id: string) => void;
+  isLoading: boolean;
+  error: string | null;
+  fetchProducts: (search?: string) => Promise<void>;
+  addProduct: (product: Omit<ProductItem, 'id'>) => Promise<ProductItem>;
+  updateProduct: (id: string, updates: Partial<ProductItem>) => Promise<void>;
+  deleteProduct: (id: string) => Promise<void>;
 }
 
-const STORAGE_KEY = 'bizinvoice_products_data';
+function mapApiProduct(p: any): ProductItem {
+  return {
+    id: p.id,
+    name: p.name,
+    sku: p.sku,
+    description: p.description || '',
+    sellingPrice: Number(p.sellingPrice ?? 0),
+    purchasePrice: p.purchasePrice !== null && p.purchasePrice !== undefined ? Number(p.purchasePrice) : undefined,
+    stock: Number(p.stockQuantity ?? p.stock ?? 0),
+    lowStockThreshold: Number(p.lowStockThreshold ?? 10),
+    taxRate: Number(p.taxRate ?? 0),
+    unit: p.unit || 'pcs',
+    category: p.category?.name || undefined,
+    categoryId: p.categoryId || p.category?.id || null,
+  };
+}
 
-const initialProducts: ProductItem[] = [
-  {
-    id: 'prod-1',
-    name: 'Wireless Bluetooth Headset Pro',
-    sku: 'SKU-HEADSET-01',
-    description: 'Over-ear noise-cancelling headset with 30hr battery, ideal for calls and music',
-    sellingPrice: 1200,
-    purchasePrice: 850,
-    stock: 45,
-    lowStockThreshold: 10,
-    taxRate: 18,
-    unit: 'pcs',
-    category: 'Electronics',
-  },
-  {
-    id: 'prod-2',
-    name: 'USB-C Fast Charging Cable 2m',
-    sku: 'SKU-CABLE-02',
-    description: '100W braided USB-C to USB-C charging cable, 2 metre',
-    sellingPrice: 350,
-    purchasePrice: 180,
-    stock: 8,            // ⚠️ LOW STOCK — below threshold of 15
-    lowStockThreshold: 15,
-    taxRate: 18,
-    unit: 'pcs',
-    category: 'Accessories',
-  },
-  {
-    id: 'prod-3',
-    name: 'Ergonomic Mesh Office Chair',
-    sku: 'SKU-CHAIR-03',
-    description: 'Lumbar-support mesh chair with adjustable armrests and height',
-    sellingPrice: 7500,
-    purchasePrice: 5200,
-    stock: 14,
-    lowStockThreshold: 5,
-    taxRate: 18,
-    unit: 'pcs',
-    category: 'Furniture',
-  },
-  {
-    id: 'prod-4',
-    name: 'Mechanical Keyboard TKL',
-    sku: 'SKU-KB-04',
-    description: 'Tenkeyless mechanical keyboard with blue switches, RGB backlit',
-    sellingPrice: 2800,
-    purchasePrice: 1950,
-    stock: 22,
-    lowStockThreshold: 8,
-    taxRate: 18,
-    unit: 'pcs',
-    category: 'Electronics',
-  },
-  {
-    id: 'prod-5',
-    name: 'A4 Copier Paper Ream 500 Sheets',
-    sku: 'SKU-PAPER-05',
-    description: '75 GSM A4 white copier paper — 500 sheets per ream',
-    sellingPrice: 280,
-    purchasePrice: 195,
-    stock: 5,            // ⚠️ LOW STOCK — below threshold of 20
-    lowStockThreshold: 20,
-    taxRate: 12,
-    unit: 'ream',
-    category: 'Stationery',
-  },
-  {
-    id: 'prod-6',
-    name: '27" IPS 4K Monitor',
-    sku: 'SKU-MON-06',
-    description: '27-inch 4K UHD IPS panel with 144Hz refresh rate and USB-C hub',
-    sellingPrice: 28500,
-    purchasePrice: 21000,
-    stock: 9,
-    lowStockThreshold: 4,
-    taxRate: 18,
-    unit: 'pcs',
-    category: 'Electronics',
-  },
-  {
-    id: 'prod-7',
-    name: 'Floor Standing Lamp LED',
-    sku: 'SKU-LAMP-07',
-    description: 'Dimmable 3000K–6500K LED floor lamp with touch control',
-    sellingPrice: 1850,
-    purchasePrice: 1200,
-    stock: 3,            // ⚠️ LOW STOCK — below threshold of 6
-    lowStockThreshold: 6,
-    taxRate: 18,
-    unit: 'pcs',
-    category: 'Furniture',
-  },
-  {
-    id: 'prod-8',
-    name: 'Premium Ballpoint Pens Box (50 pcs)',
-    sku: 'SKU-PEN-08',
-    description: 'Medium 0.7mm blue ballpoint pens — box of 50',
-    sellingPrice: 320,
-    purchasePrice: 175,
-    stock: 60,
-    lowStockThreshold: 10,
-    taxRate: 12,
-    unit: 'box',
-    category: 'Stationery',
-  },
-  {
-    id: 'prod-9',
-    name: 'Disinfectant Surface Spray 5L',
-    sku: 'SKU-CLEAN-09',
-    description: 'Hospital-grade surface disinfectant spray, 5 litre can',
-    sellingPrice: 750,
-    purchasePrice: 490,
-    stock: 0,            // ⚠️ OUT OF STOCK
-    lowStockThreshold: 12,
-    taxRate: 5,
-    unit: 'can',
-    category: 'Cleaning & Hygiene',
-  },
-  {
-    id: 'prod-10',
-    name: 'Wireless Optical Mouse',
-    sku: 'SKU-MOUSE-10',
-    description: '2.4GHz USB nano-receiver wireless mouse, 1600 DPI, ambidextrous',
-    sellingPrice: 850,
-    purchasePrice: 570,
-    stock: 33,
-    lowStockThreshold: 10,
-    taxRate: 18,
-    unit: 'pcs',
-    category: 'Electronics',
-  },
-];
-
-const SEED_VERSION = 'v2-10products'; // bump to force-refresh localStorage
-const SEED_VERSION_KEY = 'bizinvoice_products_seed_version';
-
-const loadProducts = (): ProductItem[] => {
-  try {
-    const savedVersion = localStorage.getItem(SEED_VERSION_KEY);
-    if (savedVersion !== SEED_VERSION) {
-      // New seed version — wipe stale data and reload fresh defaults
-      localStorage.setItem(SEED_VERSION_KEY, SEED_VERSION);
-      localStorage.removeItem(STORAGE_KEY);
-      return initialProducts;
-    }
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch (e) {
-    console.error('Failed to load products from storage', e);
-  }
-  return initialProducts;
-};
-
-const saveProducts = (products: ProductItem[]) => {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
-  } catch (e) {
-    console.error('Failed to save products to storage', e);
-  }
-};
+function resolveCategoryId(categoryNameOrId?: string | null): string | null {
+  if (!categoryNameOrId) return null;
+  const cats = useCategoryStore.getState().categories;
+  const byId = cats.find((c) => c.id === categoryNameOrId);
+  if (byId) return byId.id;
+  const byName = cats.find((c) => c.name.toLowerCase() === categoryNameOrId.toLowerCase());
+  return byName ? byName.id : null;
+}
 
 export const useProductStore = create<ProductStore>((set, get) => ({
-  products: loadProducts(),
+  products: [],
+  isLoading: false,
+  error: null,
 
-  addProduct: (newProduct) => {
-    const id = `prod-${Date.now()}`;
-    const record: ProductItem = { ...newProduct, id };
-    const updated = [record, ...get().products];
-    saveProducts(updated);
-    set({ products: updated });
+  fetchProducts: async (search?: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      const res = await apiClient.get('/products', {
+        params: { limit: 2000, ...(search ? { search } : {}) },
+      });
+      const list = Array.isArray(res.data?.data) ? res.data.data.map(mapApiProduct) : [];
+      set({ products: list, isLoading: false });
+    } catch (err: any) {
+      set({
+        isLoading: false,
+        error: err?.response?.data?.message || 'Failed to load products',
+      });
+    }
+  },
+
+  addProduct: async (newProduct) => {
+    const categoryId = newProduct.categoryId ?? resolveCategoryId(newProduct.category);
+    const res = await apiClient.post('/products', {
+      name: newProduct.name,
+      sku: newProduct.sku,
+      description: newProduct.description || null,
+      categoryId,
+      sellingPrice: newProduct.sellingPrice,
+      purchasePrice: newProduct.purchasePrice ?? null,
+      taxRate: newProduct.taxRate ?? 0,
+      unit: newProduct.unit || 'pcs',
+      stockQuantity: newProduct.stock ?? 0,
+      lowStockThreshold: newProduct.lowStockThreshold ?? 10,
+    });
+    const record = mapApiProduct(res.data.data);
+    // Re-fetch to get accurate list from server (reflects server-side stock, category etc.)
+    await get().fetchProducts();
     return record;
   },
 
-  updateProduct: (id, updates) => {
-    const updated = get().products.map((p) => (p.id === id ? { ...p, ...updates } : p));
-    saveProducts(updated);
-    set({ products: updated });
+  updateProduct: async (id, updates) => {
+    const existing = get().products.find((p) => p.id === id);
+    const merged = { ...existing, ...updates };
+    const categoryId = updates.categoryId !== undefined
+      ? updates.categoryId
+      : updates.category !== undefined
+      ? resolveCategoryId(updates.category)
+      : existing?.categoryId ?? null;
+
+    const res = await apiClient.put(`/products/${id}`, {
+      name: merged.name,
+      sku: merged.sku,
+      description: merged.description || null,
+      categoryId,
+      sellingPrice: merged.sellingPrice,
+      purchasePrice: merged.purchasePrice ?? null,
+      taxRate: merged.taxRate ?? 0,
+      unit: merged.unit || 'pcs',
+      stockQuantity: merged.stock ?? 0,
+      lowStockThreshold: merged.lowStockThreshold ?? 10,
+    });
+    const updatedProduct = mapApiProduct(res.data.data);
+    set({
+      products: get().products.map((p) => (p.id === id ? updatedProduct : p)),
+    });
   },
 
-  deleteProduct: (id) => {
-    const updated = get().products.filter((p) => p.id !== id);
-    saveProducts(updated);
-    set({ products: updated });
+  deleteProduct: async (id) => {
+    await apiClient.delete(`/products/${id}`);
+    set({ products: get().products.filter((p) => p.id !== id) });
   },
 }));

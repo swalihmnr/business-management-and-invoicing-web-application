@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
+import { toast } from 'sonner';
 import { NotificationModal } from './components/ui/NotificationModal';
 import { AppLayout } from './components/layout/AppLayout';
 import { SalesPage } from './pages/sales/SalesPage';
@@ -15,6 +16,10 @@ import { ProductsPage } from './pages/products/ProductsPage';
 import { InventoryPage } from './pages/inventory/InventoryPage';
 import { CategoriesPage } from './pages/categories/CategoriesPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
+import { AdminPage } from './pages/admin/AdminPage';
+import { BackupPage } from './pages/backup/BackupPage';
+import { DataTransferPage } from './pages/data-transfer/DataTransferPage';
+import { SubscriptionPage } from './pages/subscription/SubscriptionPage';
 import { ReportsLayout } from './pages/reports/ReportsLayout';
 import { SalesReport } from './pages/reports/SalesReport';
 import { ProfitReport } from './pages/reports/ProfitReport';
@@ -26,8 +31,10 @@ import { PaymentReport } from './pages/reports/PaymentReport';
 import { InventoryReport } from './pages/reports/InventoryReport';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
+import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { useAuthStore } from './store/auth.store';
 import { useThemeStore } from './store/theme.store';
+import { isDesktop } from './utils/platform';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -41,6 +48,20 @@ const queryClient = new QueryClient({
 const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   if (!isAuthenticated) return <Navigate to="/login" replace />;
+  return children;
+};
+
+/**
+ * AdminOnlyRoute — blocks access to admin routes in the desktop app.
+ * Admin panel is a web-only feature; desktop users are redirected to /sales.
+ */
+const AdminOnlyRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const isAdmin = useAuthStore((s) => s.isAdmin);
+  if (!isAdmin()) return <Navigate to="/sales" replace />;
+  if (isDesktop()) {
+    toast.warning('Admin Panel is only available via the web application.');
+    return <Navigate to="/sales" replace />;
+  }
   return children;
 };
 
@@ -73,8 +94,9 @@ export const App: React.FC = () => {
       <BrowserRouter>
         <Routes>
           {/* Public */}
-          <Route path="/login"    element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/login"           element={<LoginPage />} />
+          <Route path="/register"        element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
           {/* Protected */}
           <Route
@@ -114,6 +136,17 @@ export const App: React.FC = () => {
             </Route>
 
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="data-transfer" element={<DataTransferPage />} />
+            <Route path="subscription" element={<SubscriptionPage />} />
+            <Route
+              path="admin"
+              element={
+                <AdminOnlyRoute>
+                  <AdminPage />
+                </AdminOnlyRoute>
+              }
+            />
+            <Route path="backup"   element={<BackupPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/sales" replace />} />

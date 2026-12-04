@@ -5,8 +5,9 @@ import { Modal } from '../../components/ui/Modal';
 import { useProductStore, type ProductItem } from '../../store/product.store';
 import { useCategoryStore } from '../../store/category.store';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Package, Edit2, Trash2, Search, AlertTriangle, Layers, CheckCircle2 } from 'lucide-react';
+import { Plus, Package, Edit2, Trash2, Search, AlertTriangle, Layers, CheckCircle2, ArrowRightLeft } from 'lucide-react';
 import { toast } from 'sonner';
+import { isMeaningfulName, isValidSku } from '../../utils/validation';
 
 export const ProductsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -27,6 +28,8 @@ export const ProductsPage: React.FC = () => {
   const [taxRate, setTaxRate] = useState<number>(18);
   const [unit, setUnit] = useState<string>('pcs');
   const [category, setCategory] = useState<string>('General');
+  const [addingCat, setAddingCat] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
 
   // Categories list
   const categories = useMemo(() => {
@@ -84,46 +87,83 @@ export const ProductsPage: React.FC = () => {
     setModalOpen(true);
   };
 
-  const handleSaveProduct = (e: React.FormEvent) => {
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedName = name.trim();
+    const trimmedSku = (sku || `SKU-${Date.now().toString().slice(-4)}`).trim();
 
-    if (editingProduct) {
-      // Update existing product
-      updateProduct(editingProduct.id, {
-        name,
-        sku,
-        sellingPrice,
-        purchasePrice,
-        stock,
-        taxRate,
-        unit,
-        category,
-      });
-
-      toast.success('Product updated successfully!', {
-        description: `${name} has been updated.`,
-        icon: <CheckCircle2 size={18} color="var(--success)" />,
-      });
-    } else {
-      // Create new product
-      addProduct({
-        name,
-        sku: sku || `SKU-${Date.now().toString().slice(-4)}`,
-        sellingPrice,
-        purchasePrice,
-        stock,
-        taxRate,
-        unit,
-        category,
-      });
-
-      toast.success('Product created successfully!', {
-        description: `${name} has been added to your catalog.`,
-        icon: <CheckCircle2 size={18} color="var(--success)" />,
-      });
+    if (!isMeaningfulName(trimmedName, 2)) {
+      toast.error('Product name must be at least 2 characters and contain letters');
+      return;
+    }
+    if (!isValidSku(trimmedSku)) {
+      toast.error('SKU must be at least 2 characters (letters, numbers, hyphens, underscores only)');
+      return;
+    }
+    if (!Number.isFinite(sellingPrice) || sellingPrice <= 0) {
+      toast.error('Selling price must be greater than ₹0.00');
+      return;
+    }
+    if (!Number.isFinite(purchasePrice) || purchasePrice < 0) {
+      toast.error('Purchase price must be a valid non-negative number');
+      return;
+    }
+    if (!Number.isInteger(stock) || stock < 0) {
+      toast.error('Stock quantity must be a non-negative whole number');
+      return;
+    }
+    if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
+      toast.error('Tax rate must be between 0% and 100%');
+      return;
     }
 
-    setModalOpen(false);
+    const dupSku = products.some(
+      (p) => p.sku.toLowerCase() === trimmedSku.toLowerCase() && p.id !== editingProduct?.id
+    );
+    if (dupSku) {
+      toast.error(`A product with SKU "${trimmedSku}" already exists`);
+      return;
+    }
+
+    try {
+      if (editingProduct) {
+        await updateProduct(editingProduct.id, {
+          name: trimmedName,
+          sku: trimmedSku,
+          sellingPrice,
+          purchasePrice,
+          stock,
+          taxRate,
+          unit,
+          category,
+        });
+
+        toast.success('Product updated successfully!', {
+          description: `${trimmedName} has been updated.`,
+          icon: <CheckCircle2 size={18} color="var(--success)" />,
+        });
+      } else {
+        await addProduct({
+          name: trimmedName,
+          sku: trimmedSku,
+          sellingPrice,
+          purchasePrice,
+          stock,
+          taxRate,
+          unit,
+          category,
+        });
+
+        toast.success('Product created successfully!', {
+          description: `${trimmedName} has been added to your catalog.`,
+          icon: <CheckCircle2 size={18} color="var(--success)" />,
+        });
+      }
+
+      setModalOpen(false);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to save product');
+    }
   };
 
   const handleDeleteProduct = (p: ProductItem) => {
@@ -155,7 +195,14 @@ export const ProductsPage: React.FC = () => {
             Manage commercial catalog, pricing tiers, GST tax rates, and inventory stock
           </p>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+          <Button
+            variant="secondary"
+            icon={<ArrowRightLeft size={15} />}
+            onClick={() => navigate('/data-transfer?entity=products')}
+          >
+            Import / Export CSV
+          </Button>
           <Button
             variant="secondary"
             icon={<Layers size={15} />}
@@ -632,15 +679,7 @@ export const ProductsPage: React.FC = () => {
                 <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Category</label>
                 <button
                   type="button"
-                  onClick={() => {
-                    const newName = prompt('Enter new category name:');
-                    if (newName && newName.trim()) {
-                      const trimmed = newName.trim();
-                      addCategory({ name: trimmed, color: '#6366f1' });
-                      setCategory(trimmed);
-                      toast.success(`Category "${trimmed}" created!`);
-                    }
-                  }}
+                  onClick={() => { setAddingCat((v) => !v); setNewCatName(''); }}
                   style={{
                     fontSize: '0.75rem',
                     color: 'var(--primary-500)',
@@ -650,24 +689,63 @@ export const ProductsPage: React.FC = () => {
                     fontWeight: 600,
                   }}
                 >
-                  + New Category
+                  {addingCat ? 'Cancel' : '+ New Category'}
                 </button>
               </div>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                style={{
-                  width: '100%',
-                  marginTop: '0.35rem',
-                  padding: '0.65rem 0.8rem',
-                }}
-              >
-                {Array.from(new Set([...storeCategories.map((c) => c.name), 'General', category].filter(Boolean))).map((catName) => (
-                  <option key={catName} value={catName}>
-                    {catName}
-                  </option>
-                ))}
-              </select>
+              {addingCat ? (
+                <div style={{ display: 'flex', gap: '0.35rem', marginTop: '0.35rem' }}>
+                  <input
+                    type="text"
+                    placeholder="New category name"
+                    value={newCatName}
+                    onChange={(e) => setNewCatName(e.target.value)}
+                    style={{ flex: 1, padding: '0.55rem 0.7rem', fontSize: '0.84rem' }}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    onClick={async () => {
+                      const trimmed = newCatName.trim();
+                      if (!trimmed) {
+                        toast.error('Category name is required');
+                        return;
+                      }
+                      if (storeCategories.some((c) => c.name.toLowerCase() === trimmed.toLowerCase())) {
+                        toast.error(`Category "${trimmed}" already exists`);
+                        return;
+                      }
+                      try {
+                        await addCategory({ name: trimmed, color: '#6366f1' });
+                        setCategory(trimmed);
+                        setAddingCat(false);
+                        setNewCatName('');
+                        toast.success(`Category "${trimmed}" created!`);
+                      } catch (err: any) {
+                        toast.error(err?.response?.data?.message || 'Failed to create category');
+                      }
+                    }}
+                  >
+                    Add
+                  </Button>
+                </div>
+              ) : (
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  style={{
+                    width: '100%',
+                    marginTop: '0.35rem',
+                    padding: '0.65rem 0.8rem',
+                  }}
+                >
+                  {Array.from(new Set([...storeCategories.map((c) => c.name), 'General', category].filter(Boolean))).map((catName) => (
+                    <option key={catName} value={catName}>
+                      {catName}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
 

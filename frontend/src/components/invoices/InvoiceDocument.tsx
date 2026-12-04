@@ -1,16 +1,15 @@
-import React, { useState } from 'react';
+import React from 'react';
 import type { InvoiceRecord } from '../../store/invoice.store';
 import {
   Printer,
   Truck,
   Building2,
-  CreditCard,
-  Palette
+  CreditCard
 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { useInvoiceThemeStore } from '../../store/invoiceTheme.store';
-import { InvoiceThemeModal } from './InvoiceThemeModal';
+import { useInvoiceSettingsStore } from '../../store/invoiceSettings.store';
 
 interface InvoiceDocumentProps {
   invoice: InvoiceRecord;
@@ -25,7 +24,9 @@ export const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
   onRecordPayment,
 }) => {
   const { themeConfig } = useInvoiceThemeStore();
-  const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
+  const { fieldSettings } = useInvoiceSettingsStore();
+  const showShipTo = themeConfig.showShippingAddress && fieldSettings.shippingAddress.print;
+  const showTaxCol = themeConfig.showTaxDetails && (fieldSettings.taxPercent.print || fieldSettings.taxAmount.print);
 
   const handlePrint = () => {
     const el = document.getElementById('printable-invoice');
@@ -132,28 +133,6 @@ ${el.outerHTML}
           </div>
 
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            {/* Customize Theme Button */}
-            <button
-              type="button"
-              onClick={() => setIsThemeModalOpen(true)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                padding: '0.45rem 0.85rem',
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--bg-surface)',
-                border: '1px solid var(--border-medium)',
-                color: 'var(--text-primary)',
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              <Palette size={15} color={primaryColor} />
-              <span>Customize Theme & Logo</span>
-            </button>
-
             {!isPaid && onRecordPayment && (
               <Button variant="primary" icon={<CreditCard size={15} />} onClick={onRecordPayment}>
                 Record Payment
@@ -264,7 +243,13 @@ ${el.outerHTML}
                     letterSpacing: '0.08em',
                   }}
                 >
-                  {themeConfig.invoiceTitle || 'TAX INVOICE'}
+                  {invoice.documentType === 'QUOTATION'
+                    ? 'QUOTATION'
+                    : invoice.documentType === 'PROFORMA'
+                    ? 'PROFORMA INVOICE'
+                    : invoice.documentType === 'CREDIT_INVOICE'
+                    ? 'CREDIT INVOICE'
+                    : themeConfig.invoiceTitle || 'TAX INVOICE'}
                 </span>
                 <div style={{ fontSize: '1.75rem', fontWeight: 800, marginTop: '6px', color: '#ffffff' }}>
                   #{invoice.invoiceNumber}
@@ -370,7 +355,13 @@ ${el.outerHTML}
                     marginBottom: '0.35rem',
                   }}
                 >
-                  {themeConfig.invoiceTitle || 'TAX INVOICE'}
+                  {invoice.documentType === 'QUOTATION'
+                    ? 'QUOTATION'
+                    : invoice.documentType === 'PROFORMA'
+                    ? 'PROFORMA INVOICE'
+                    : invoice.documentType === 'CREDIT_INVOICE'
+                    ? 'CREDIT INVOICE'
+                    : themeConfig.invoiceTitle || 'TAX INVOICE'}
                 </span>
 
                 <h1 style={{ fontSize: '1.85rem', color: '#111827', margin: '0.15rem 0', fontWeight: 800 }}>
@@ -379,9 +370,17 @@ ${el.outerHTML}
 
                 <div style={{ fontSize: '0.82rem', color: '#4b5563', display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
                   <div>Invoice Date: <strong style={{ color: '#111827' }}>{invoice.invoiceDate}</strong></div>
-                  <div>Payment Due: <strong style={{ color: '#111827' }}>{invoice.dueDate}</strong></div>
-                  {invoice.purchaseOrder && (
+                  {fieldSettings.dueDate.print && invoice.dueDate && (
+                    <div>Payment Due: <strong style={{ color: '#111827' }}>{invoice.dueDate}</strong></div>
+                  )}
+                  {fieldSettings.purchaseOrder.print && invoice.purchaseOrder && (
                     <div>PO Ref: <strong style={{ color: '#111827' }}>{invoice.purchaseOrder}</strong></div>
+                  )}
+                  {fieldSettings.paymentMethod.print && invoice.paymentMethod && (
+                    <div>Payment Mode: <strong style={{ color: '#111827' }}>{invoice.paymentMethod}</strong></div>
+                  )}
+                  {fieldSettings.salesperson.print && invoice.salesperson && (
+                    <div>Salesperson: <strong style={{ color: '#111827' }}>{invoice.salesperson}</strong></div>
                   )}
                 </div>
               </div>
@@ -389,7 +388,7 @@ ${el.outerHTML}
           )}
 
           {/* ── Addresses Grid: Bill To & Ship To ── */}
-          <div style={{ display: 'grid', gridTemplateColumns: themeConfig.showShippingAddress ? '1fr 1fr' : '1fr', gap: '1.5rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: showShipTo ? '1fr 1fr' : '1fr', gap: '1.5rem' }}>
             {/* Bill To */}
             <div
               style={{
@@ -406,20 +405,26 @@ ${el.outerHTML}
               <h3 style={{ fontSize: '1.05rem', marginTop: '0.25rem', marginBottom: '0.25rem', fontWeight: 700, color: '#111827' }}>
                 {invoice.customerName}
               </h3>
-              {invoice.customerTaxId && (
+              {fieldSettings.customerGstin.print && invoice.customerTaxId && (
                 <p style={{ fontSize: '0.78rem', color: '#4b5563', marginBottom: '0.35rem' }}>
                   GSTIN / Tax ID: <strong>{invoice.customerTaxId}</strong>
                 </p>
               )}
-              <p style={{ fontSize: '0.82rem', color: '#4b5563', margin: 0, lineHeight: 1.4 }}>
-                {invoice.billingAddress || 'Billing Address Not Specified'}
-              </p>
-              {(invoice.billingCity || invoice.billingState) && (
-                <p style={{ fontSize: '0.82rem', color: '#4b5563', margin: 0 }}>
-                  {invoice.billingCity}, {invoice.billingState} {invoice.billingPincode}
-                </p>
+              {fieldSettings.billingAddress.print && (
+                <>
+                  {invoice.billingAddress && (
+                    <p style={{ fontSize: '0.82rem', color: '#4b5563', margin: 0, lineHeight: 1.4 }}>
+                      {invoice.billingAddress}
+                    </p>
+                  )}
+                  {(invoice.billingCity || invoice.billingState) && (
+                    <p style={{ fontSize: '0.82rem', color: '#4b5563', margin: 0 }}>
+                      {invoice.billingCity}, {invoice.billingState} {invoice.billingPincode}
+                    </p>
+                  )}
+                </>
               )}
-              {invoice.customerPhone && (
+              {fieldSettings.customerPhone.print && invoice.customerPhone && (
                 <p style={{ fontSize: '0.82rem', color: '#4b5563', marginTop: '0.25rem' }}>
                   Contact: <strong>{invoice.customerPhone}</strong>
                 </p>
@@ -427,7 +432,7 @@ ${el.outerHTML}
             </div>
 
             {/* Ship To (Optional) */}
-            {themeConfig.showShippingAddress && (
+            {showShipTo && (
               <div
                 style={{
                   padding: '1rem',
@@ -495,7 +500,10 @@ ${el.outerHTML}
                   <th style={{ padding: '0.65rem 0.5rem' }}>Item Description</th>
                   <th style={{ padding: '0.65rem 0.5rem', textAlign: 'center', width: '70px' }}>Qty</th>
                   <th style={{ padding: '0.65rem 0.5rem', textAlign: 'right', width: '110px' }}>Rate (₹)</th>
-                  {themeConfig.showTaxDetails && (
+                  {fieldSettings.discount.print && (
+                    <th style={{ padding: '0.65rem 0.5rem', textAlign: 'right', width: '80px' }}>Disc</th>
+                  )}
+                  {showTaxCol && (
                     <th style={{ padding: '0.65rem 0.5rem', textAlign: 'right', width: '80px' }}>GST</th>
                   )}
                   <th style={{ padding: '0.65rem 0.5rem', textAlign: 'right', width: '120px' }}>Amount (₹)</th>
@@ -514,19 +522,28 @@ ${el.outerHTML}
                     <td style={{ padding: '0.75rem 0.5rem', color: '#6b7280' }}>{idx + 1}</td>
                     <td style={{ padding: '0.75rem 0.5rem' }}>
                       <div style={{ fontWeight: 700, color: '#111827' }}>{item.name}</div>
-                      {item.description && (
+                      {fieldSettings.itemDescription.print && item.description && (
                         <div style={{ fontSize: '0.75rem', color: '#6b7280', marginTop: '2px' }}>
                           {item.description}
                         </div>
                       )}
                     </td>
                     <td style={{ padding: '0.75rem 0.5rem', textAlign: 'center', fontWeight: 600 }}>
-                      {item.quantity} {item.units || ''}
+                      {item.quantity} {fieldSettings.units.print ? (item.units || '') : ''}
                     </td>
                     <td style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>
                       ₹{item.unitPrice.toFixed(2)}
                     </td>
-                    {themeConfig.showTaxDetails && (
+                    {fieldSettings.discount.print && (
+                      <td style={{ padding: '0.75rem 0.5rem', textAlign: 'right', color: '#6b7280' }}>
+                        {item.discountValue > 0
+                          ? item.discountType === 'PERCENTAGE'
+                            ? `${item.discountValue}%`
+                            : `₹${item.discountValue}`
+                          : '—'}
+                      </td>
+                    )}
+                    {showTaxCol && (
                       <td style={{ padding: '0.75rem 0.5rem', textAlign: 'right', color: '#6b7280' }}>
                         {item.taxRate > 0 ? `${item.taxRate}%` : '0%'}
                       </td>
@@ -669,31 +686,45 @@ ${el.outerHTML}
                 <span style={{ fontWeight: 600, color: '#111827' }}>₹{invoice.subtotal.toFixed(2)}</span>
               </div>
 
-              {invoice.lineDiscountAmount > 0 && (
+              {fieldSettings.discount.print && invoice.lineDiscountAmount > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', color: '#dc2626' }}>
                   <span>Item Discounts:</span>
                   <span>-₹{invoice.lineDiscountAmount.toFixed(2)}</span>
                 </div>
               )}
 
-              {invoice.invoiceDiscountAmount > 0 && (
+              {fieldSettings.invoiceDiscount.print && invoice.invoiceDiscountAmount > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', color: '#dc2626' }}>
                   <span>Invoice Discount:</span>
                   <span>-₹{invoice.invoiceDiscountAmount.toFixed(2)}</span>
                 </div>
               )}
 
-              {invoice.taxAmount > 0 && (
+              {fieldSettings.taxAmount.print && invoice.taxAmount > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', color: '#4b5563' }}>
                   <span>Estimated Tax (GST):</span>
                   <span style={{ fontWeight: 600, color: '#111827' }}>+₹{invoice.taxAmount.toFixed(2)}</span>
                 </div>
               )}
 
-              {invoice.shippingCharge > 0 && (
+              {fieldSettings.shipment.print && invoice.shippingCharge > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', color: '#4b5563' }}>
                   <span>Shipping & Delivery:</span>
                   <span style={{ fontWeight: 600, color: '#111827' }}>+₹{invoice.shippingCharge.toFixed(2)}</span>
+                </div>
+              )}
+
+              {fieldSettings.stampDuty.print && (invoice.stampDuty ?? 0) > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', color: '#4b5563' }}>
+                  <span>Stamp Duty:</span>
+                  <span style={{ fontWeight: 600, color: '#111827' }}>+₹{(invoice.stampDuty ?? 0).toFixed(2)}</span>
+                </div>
+              )}
+
+              {fieldSettings.previousBalance.print && (invoice.previousBalance ?? 0) > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', color: '#4b5563' }}>
+                  <span>Previous Balance:</span>
+                  <span style={{ fontWeight: 600, color: '#111827' }}>₹{(invoice.previousBalance ?? 0).toFixed(2)}</span>
                 </div>
               )}
 
@@ -782,12 +813,6 @@ ${el.outerHTML}
           </div>
         </div>
       </div>
-
-      {/* Theme Customization Modal */}
-      <InvoiceThemeModal
-        isOpen={isThemeModalOpen}
-        onClose={() => setIsThemeModalOpen(false)}
-      />
     </>
   );
 };

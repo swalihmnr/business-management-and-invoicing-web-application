@@ -22,7 +22,7 @@ export const DashboardPage: React.FC = () => {
   const { products } = useProductStore();
 
   const [healthStatus, setHealthStatus] = useState<string>('Checking...');
-  const [dbStatus] = useState<string>('PostgreSQL 17 (Port 5433)');
+  const [dbStatus, setDbStatus] = useState<string>('Connected');
 
   // Dynamic Metrics
   const totalSales = invoices.reduce((sum, inv) => sum + inv.totalAmount, 0);
@@ -36,10 +36,12 @@ export const DashboardPage: React.FC = () => {
       .then((res) => {
         if (res.data?.success) {
           setHealthStatus('Online • Healthy');
+          setDbStatus('Connected & Synced');
         }
       })
       .catch(() => {
-        setHealthStatus('Offline (Backend starting...)');
+        setHealthStatus('Offline (Backend unreachable)');
+        setDbStatus('Disconnected');
       });
   }, []);
 

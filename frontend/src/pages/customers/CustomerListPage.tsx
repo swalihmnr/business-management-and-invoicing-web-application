@@ -5,8 +5,9 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { useCustomerStore } from '../../store/customer.store';
 import { useInvoiceStore } from '../../store/invoice.store';
-import { Plus, Building2, ChevronRight, Users, Search, Trash2, CheckCircle2, UserCheck, Truck } from 'lucide-react';
+import { Plus, Building2, ChevronRight, Users, Search, Trash2, CheckCircle2, UserCheck, Truck, ArrowRightLeft } from 'lucide-react';
 import { toast } from 'sonner';
+import { isMeaningfulName, isValidEmail, isValidPhone, isValidGstin } from '../../utils/validation';
 
 export const CustomerListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -39,23 +40,48 @@ export const CustomerListPage: React.FC = () => {
     return matchType && matchSearch;
   });
 
-  const handleAdd = (e: React.FormEvent) => {
+  const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    addCustomer({
-      name: cName,
-      type: cType,
-      phone: cPhone,
-      email: cEmail,
-      taxNumber: cTax,
-      city: cCity,
-      state: cState,
-    });
-    setModalOpen(false);
-    setCName(''); setCPhone(''); setCEmail(''); setCTax(''); setCCity(''); setCState('');
-    setCType('CUSTOMER');
-    toast.success(cType === 'SUPPLIER' ? 'Supplier added!' : 'Customer added!', {
-      icon: <CheckCircle2 size={18} color="var(--success)" />,
-    });
+    const trimmedName = cName.trim();
+    if (!isMeaningfulName(trimmedName, 2)) {
+      toast.error('Name must be at least 2 characters and contain letters');
+      return;
+    }
+    if (!isValidEmail(cEmail)) {
+      toast.error('Please enter a valid email address');
+      return;
+    }
+    if (!isValidPhone(cPhone)) {
+      toast.error('Please enter a valid phone number');
+      return;
+    }
+    if (!isValidGstin(cTax)) {
+      toast.error('Invalid GSTIN format (expected 15-character GSTIN, e.g. 27AAAAA0000A1Z5)');
+      return;
+    }
+    if (customers.some((c) => c.name.trim().toLowerCase() === trimmedName.toLowerCase())) {
+      toast.error(`"${trimmedName}" already exists`);
+      return;
+    }
+    try {
+      await addCustomer({
+        name: trimmedName,
+        type: cType,
+        phone: cPhone.trim(),
+        email: cEmail.trim(),
+        taxNumber: cTax.trim().toUpperCase(),
+        city: cCity.trim(),
+        state: cState.trim(),
+      });
+      setModalOpen(false);
+      setCName(''); setCPhone(''); setCEmail(''); setCTax(''); setCCity(''); setCState('');
+      setCType('CUSTOMER');
+      toast.success(cType === 'SUPPLIER' ? 'Supplier added!' : 'Customer added!', {
+        icon: <CheckCircle2 size={18} color="var(--success)" />,
+      });
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to save contact');
+    }
   };
 
   const getStats = (name: string) => {
@@ -85,7 +111,10 @@ export const CustomerListPage: React.FC = () => {
             Directory of client accounts and vendor/supplier relationships
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '0.6rem' }}>
+        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+          <Button variant="secondary" icon={<ArrowRightLeft size={15} />} onClick={() => navigate('/data-transfer?entity=customers')}>
+            Import / Export CSV
+          </Button>
           <Button variant="secondary" onClick={() => navigate('/customers')}>← Invoices</Button>
           <Button variant="primary" icon={<Plus size={15} />} onClick={() => setModalOpen(true)}>
             Add Customer / Supplier

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-test/
 build/
 .env
 .local_db/
@@ -8,3 +9,5 @@ build/
 coverage/
 prisma/*.db
 prisma/*.db-journal
+desktop/pg-bin/
+desktop/.pg-cache/

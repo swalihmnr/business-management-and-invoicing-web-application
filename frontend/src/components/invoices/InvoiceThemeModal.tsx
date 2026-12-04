@@ -17,6 +17,7 @@ import {
   type InvoiceTemplateId,
   type InvoiceFontFamily
 } from '../../store/invoiceTheme.store';
+import { useLicenseStore } from '../../store/license.store';
 import { toast } from 'sonner';
 
 interface InvoiceThemeModalProps {
@@ -65,6 +66,7 @@ const TEMPLATES: { id: InvoiceTemplateId; label: string; desc: string }[] = [
 
 export const InvoiceThemeModal: React.FC<InvoiceThemeModalProps> = ({ isOpen, onClose }) => {
   const { themeConfig, updateThemeConfig, resetToDefault } = useInvoiceThemeStore();
+  const hasCustomTemplates = useLicenseStore((s) => s.hasFeature('customTemplates'));
   const [activeTab, setActiveTab] = useState<'branding' | 'styling' | 'banking' | 'options'>('branding');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -553,10 +555,17 @@ export const InvoiceThemeModal: React.FC<InvoiceThemeModalProps> = ({ isOpen, on
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.75rem' }}>
                   {TEMPLATES.map((tmpl) => {
                     const isSelected = themeConfig.template === tmpl.id;
+                    const locked = tmpl.id !== 'modern' && !hasCustomTemplates;
                     return (
                       <div
                         key={tmpl.id}
-                        onClick={() => updateThemeConfig({ template: tmpl.id })}
+                        onClick={() => {
+                          if (locked) {
+                            toast.info('Custom invoice templates require Pro or Business plan.');
+                            return;
+                          }
+                          updateThemeConfig({ template: tmpl.id });
+                        }}
                         style={{
                           padding: '0.85rem',
                           borderRadius: 'var(--radius-md)',

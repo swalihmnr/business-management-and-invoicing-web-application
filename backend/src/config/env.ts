@@ -22,6 +22,12 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().default(900000),
   RATE_LIMIT_MAX: z.coerce.number().default(100),
+  SMTP_HOST: z.string().default('smtp.gmail.com'),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_USER: z.string().default('swalimohd048@gmail.com'),
+  SMTP_PASS: z.string().optional().default(''),
+  SMTP_FROM: z.string().optional(),
+  LICENSING_API_URL: z.string().default('http://127.0.0.1:6060/api'),
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
 });
 

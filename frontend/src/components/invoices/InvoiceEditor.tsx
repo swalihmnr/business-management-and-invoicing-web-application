@@ -4,31 +4,50 @@ import {
   Tag, Truck, Coins, CheckCircle2,
   X, FileText, ArrowLeft, Check, Printer
 } from 'lucide-react';
-import { useInvoiceStore, type InvoiceRecord, type InvoiceLineItem } from '../../store/invoice.store';
+import { useInvoiceStore, type InvoiceRecord, type InvoiceLineItem, type DocumentType } from '../../store/invoice.store';
 import { useCustomerStore, type Customer } from '../../store/customer.store';
 import { useProductStore } from '../../store/product.store';
+import { useInvoiceSettingsStore } from '../../store/invoiceSettings.store';
 import { toast } from 'sonner';
+import {
+  isMeaningfulName,
+  isValidPhone,
+  isValidGstin,
+  isValidDateStr,
+  isDateOnOrAfter,
+} from '../../utils/validation';
 
 interface InvoiceEditorProps {
   mode: 'page' | 'modal';
   invoiceToEdit?: InvoiceRecord | null;
+  documentType?: DocumentType;
   onClose: () => void;
   onSaved?: (invoice: InvoiceRecord) => void;
   onSavedAndPrint?: (invoice: InvoiceRecord) => void;
 }
+
+const DOC_TYPE_LABELS: Record<DocumentType, string> = {
+  INVOICE: 'Invoice',
+  QUOTATION: 'Quotation',
+  PROFORMA: 'Proforma Invoice',
+  CREDIT_INVOICE: 'Credit Invoice',
+};
 
 type AddressTab = 'billing' | 'shipping';
 
 export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
   mode,
   invoiceToEdit,
+  documentType = 'INVOICE',
   onClose,
   onSaved,
   onSavedAndPrint,
 }) => {
+  const activeDocType: DocumentType = invoiceToEdit?.documentType || documentType;
   const { addInvoice, updateInvoice, invoices } = useInvoiceStore();
   const { customers, addCustomer } = useCustomerStore();
   const { products } = useProductStore();
+  const { fieldSettings } = useInvoiceSettingsStore();
 
   /* ── Address tabs ── */
   const [addrTab, setAddrTab] = useState<AddressTab>('billing');
@@ -70,12 +89,28 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
   };
 
   const nextNumber = () => {
-    const count = invoices.length + 1;
-    return `00${String(count).padStart(3, '0')}`;
+    const existing = new Set(invoices.map((inv) => inv.invoiceNumber));
+    const prefixMap: Record<DocumentType, string> = {
+      INVOICE: '',
+      QUOTATION: 'QTN-',
+      PROFORMA: 'PRO-',
+      CREDIT_INVOICE: 'CN-',
+    };
+    const prefix = prefixMap[activeDocType] || '';
+    const sameTypeCount = invoices.filter((inv) => (inv.documentType || 'INVOICE') === activeDocType).length;
+    let n = sameTypeCount + 1;
+    const formatCand = (num: number) => prefix ? `${prefix}${String(num).padStart(4, '0')}` : `00${String(num).padStart(3, '0')}`;
+    let candidate = formatCand(n);
+    while (existing.has(candidate)) {
+      n += 1;
+      candidate = formatCand(n);
+    }
+    return candidate;
   };
 
   const [invoiceNumber, setInvoiceNumber] = useState(nextNumber());
   const [isEditingNum, setIsEditingNum] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [invoiceDate, setInvoiceDate] = useState(todayFormatted());
   const [dueDate, setDueDate] = useState(dueFormatted(7));
   const [purchaseOrder, setPurchaseOrder] = useState('');
@@ -346,139 +381,214 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
     setShippingState(c.state || '');
   };
 
-  const handleQuickAddCustomer = (e: React.FormEvent) => {
+  const handleQuickAddCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCustName.trim()) return;
-    const added = addCustomer({
-      name: newCustName.trim(),
-      phone: newCustPhone.trim(),
-      email: '',
-      taxNumber: '',
-      address: newCustAddress.trim(),
-      city: newCustCity.trim(),
-      state: '',
-    });
-    selectCustomer(added);
-    setShowAddCustomerModal(false);
-    setNewCustName('');
-    setNewCustPhone('');
-    setNewCustCity('');
-    setNewCustAddress('');
-    toast.success(`Customer "${added.name}" added and selected!`);
+    if (!isMeaningfulName(newCustName, 2)) {
+      toast.error('Customer name must be at least 2 characters and contain letters');
+      return;
+    }
+    if (newCustPhone.trim() && !isValidPhone(newCustPhone)) {
+      toast.error('Please enter a valid phone number (7–20 digits)');
+      return;
+    }
+    try {
+      const added = await addCustomer({
+        name: newCustName.trim(),
+        phone: newCustPhone.trim(),
+        email: '',
+        taxNumber: '',
+        address: newCustAddress.trim(),
+        city: newCustCity.trim(),
+        state: '',
+      });
+      selectCustomer(added);
+      setShowAddCustomerModal(false);
+      setNewCustName('');
+      setNewCustPhone('');
+      setNewCustCity('');
+      setNewCustAddress('');
+      toast.success(`Customer "${added.name}" added and selected!`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to add customer');
+    }
   };
 
   /* ── Save invoice ── */
-  const handleSave = (andPrint: boolean = false) => {
-    if (!customerName.trim()) {
-      toast.error('Customer name is required');
+  const handleSave = async (andPrint: boolean = false) => {
+    if (isSaving) return;
+
+    if (!isMeaningfulName(customerName, 2)) {
+      toast.error('Customer name must be at least 2 characters and contain letters (cannot be only numbers)');
+      return;
+    }
+
+    if (fieldSettings.customerPhone.form && customerPhone.trim() && !isValidPhone(customerPhone)) {
+      toast.error('Please enter a valid customer phone number (7–20 digits)');
+      return;
+    }
+
+    if (fieldSettings.customerGstin.form && customerTaxId.trim() && !isValidGstin(customerTaxId)) {
+      toast.error('Invalid Customer GSTIN format (expected 15-character GSTIN)');
+      return;
+    }
+
+    if (!isValidDateStr(invoiceDate)) {
+      toast.error('Please select a valid invoice date');
+      return;
+    }
+    if (dueDate && !isDateOnOrAfter(dueDate, invoiceDate)) {
+      toast.error('Due date cannot be earlier than invoice date');
+      return;
+    }
+
+    if (!items.length) {
+      toast.error('Please add at least one line item');
+      return;
+    }
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it.name.trim()) {
+        toast.error(`Item #${i + 1}: item name is required`);
+        return;
+      }
+      if (!Number.isFinite(it.quantity) || !Number.isInteger(it.quantity) || it.quantity <= 0) {
+        toast.error(`Item #${i + 1}: quantity must be a whole number greater than zero`);
+        return;
+      }
+      if (!Number.isFinite(it.unitPrice) || it.unitPrice <= 0) {
+        toast.error(`Item #${i + 1}: unit price must be greater than ₹0.00`);
+        return;
+      }
+      if (!Number.isFinite(it.taxRate) || it.taxRate < 0 || it.taxRate > 100) {
+        toast.error(`Item #${i + 1}: tax rate must be between 0% and 100%`);
+        return;
+      }
+    }
+
+    if (invoiceTotal <= 0) {
+      toast.error('Invoice total must be greater than ₹0.00');
+      return;
+    }
+
+    if (totalPaid > invoiceTotal + 0.01) {
+      toast.error(`Amount paid (₹${totalPaid.toFixed(2)}) cannot exceed invoice total (₹${invoiceTotal.toFixed(2)})`);
       return;
     }
 
     const calculatedItems = items.map((it) => ({
       ...it,
-      name: it.name.trim() || 'General Item',
+      name: it.name.trim(),
       lineTotal: calcItemTotal(it),
     }));
 
-    if (invoiceToEdit) {
-      const updatedData = {
-        invoiceNumber,
-        invoiceDate,
-        dueDate,
-        purchaseOrder,
-        paymentMethod,
-        salesperson,
-        customerName: customerName.trim(),
-        customerPhone,
-        customerTaxId,
-        billingAddress,
-        billingCity,
-        billingState,
-        billingPincode,
-        shippingRecipient,
-        shippingPhone,
-        shippingAddress,
-        shippingCity,
-        shippingState,
-        shippingPincode,
-        carrier,
-        trackingNumber,
-        shippingCharge,
-        items: calculatedItems,
-        subtotal: itemsSubtotal,
-        invoiceDiscountAmount: invDiscount,
-        stampDuty,
-        taxAmount: itemsTax,
-        totalAmount: invoiceTotal,
-        amountPaid: totalPaid,
-        amountDue: balance,
-        message,
-        additionalNotes,
-        status: (balance <= 0 ? 'PAID' : totalPaid > 0 ? 'PARTIALLY_PAID' : 'ISSUED') as InvoiceRecord['status'],
-      };
-      updateInvoice(invoiceToEdit.id, updatedData);
-      const fullRecord: InvoiceRecord = { ...invoiceToEdit, ...updatedData };
-      toast.success(`Invoice ${invoiceNumber} updated!`);
-      if (andPrint && onSavedAndPrint) {
-        onSavedAndPrint(fullRecord);
-      } else if (onSaved) {
-        onSaved(fullRecord);
-      }
-      onClose();
-    } else {
-      const created = addInvoice({
-        invoiceNumber,
-        invoiceDate,
-        dueDate,
-        purchaseOrder,
-        paymentMethod,
-        salesperson,
-        customerName: customerName.trim(),
-        customerPhone,
-        customerTaxId,
-        billingAddress,
-        billingCity,
-        billingState,
-        billingPincode,
-        shippingRecipient,
-        shippingPhone,
-        shippingAddress,
-        shippingCity,
-        shippingState,
-        shippingPincode,
-        carrier,
-        trackingNumber,
-        shippingCharge,
-        items: calculatedItems,
-        subtotal: itemsSubtotal,
-        lineDiscountAmount: 0,
-        invoiceDiscountType: 'FLAT',
-        invoiceDiscountValue: invDiscount,
-        invoiceDiscountAmount: invDiscount,
-        stampDuty,
-        taxAmount: itemsTax,
-        totalAmount: invoiceTotal,
-        amountPaid: totalPaid,
-        amountDue: balance,
-        notes: additionalNotes,
-        message,
-        additionalNotes,
-        status: balance <= 0 ? 'PAID' : totalPaid > 0 ? 'PARTIALLY_PAID' : 'ISSUED',
-      });
-      toast.success(`Invoice ${invoiceNumber} created successfully!`, {
-        action: {
-          label: 'Print Now',
-          onClick: () => {
-            if (onSavedAndPrint) onSavedAndPrint(created);
+    setIsSaving(true);
+    try {
+      if (invoiceToEdit) {
+        const updatedData = {
+          invoiceNumber,
+          documentType: activeDocType,
+          invoiceDate,
+          dueDate,
+          purchaseOrder,
+          paymentMethod,
+          salesperson,
+          customerName: customerName.trim(),
+          customerPhone,
+          customerTaxId,
+          billingAddress,
+          billingCity,
+          billingState,
+          billingPincode,
+          shippingRecipient,
+          shippingPhone,
+          shippingAddress,
+          shippingCity,
+          shippingState,
+          shippingPincode,
+          carrier,
+          trackingNumber,
+          shippingCharge,
+          items: calculatedItems,
+          subtotal: itemsSubtotal,
+          invoiceDiscountAmount: invDiscount,
+          stampDuty,
+          taxAmount: itemsTax,
+          totalAmount: invoiceTotal,
+          amountPaid: totalPaid,
+          amountDue: balance,
+          message,
+          additionalNotes,
+          status: (balance <= 0 ? 'PAID' : totalPaid > 0 ? 'PARTIALLY_PAID' : 'ISSUED') as InvoiceRecord['status'],
+        };
+        await updateInvoice(invoiceToEdit.id, updatedData);
+        const fullRecord: InvoiceRecord = { ...invoiceToEdit, ...updatedData };
+        toast.success(`${DOC_TYPE_LABELS[activeDocType]} ${invoiceNumber} updated!`);
+        if (andPrint && onSavedAndPrint) {
+          onSavedAndPrint(fullRecord);
+        } else if (onSaved) {
+          onSaved(fullRecord);
+        }
+        onClose();
+      } else {
+        const created = await addInvoice({
+          invoiceNumber,
+          documentType: activeDocType,
+          invoiceDate,
+          dueDate,
+          purchaseOrder,
+          paymentMethod,
+          salesperson,
+          customerName: customerName.trim(),
+          customerPhone,
+          customerTaxId,
+          billingAddress,
+          billingCity,
+          billingState,
+          billingPincode,
+          shippingRecipient,
+          shippingPhone,
+          shippingAddress,
+          shippingCity,
+          shippingState,
+          shippingPincode,
+          carrier,
+          trackingNumber,
+          shippingCharge,
+          items: calculatedItems,
+          subtotal: itemsSubtotal,
+          lineDiscountAmount: 0,
+          invoiceDiscountType: 'FLAT',
+          invoiceDiscountValue: invDiscount,
+          invoiceDiscountAmount: invDiscount,
+          stampDuty,
+          taxAmount: itemsTax,
+          totalAmount: invoiceTotal,
+          amountPaid: totalPaid,
+          amountDue: balance,
+          notes: additionalNotes,
+          message,
+          additionalNotes,
+          status: balance <= 0 ? 'PAID' : totalPaid > 0 ? 'PARTIALLY_PAID' : 'ISSUED',
+        });
+        toast.success(`${DOC_TYPE_LABELS[activeDocType]} ${created.invoiceNumber} created successfully!`, {
+          action: {
+            label: 'Print Now',
+            onClick: () => {
+              if (onSavedAndPrint) onSavedAndPrint(created);
+            },
           },
-        },
-      });
-      if (andPrint && onSavedAndPrint) {
-        onSavedAndPrint(created);
-      } else if (onSaved) {
-        onSaved(created);
+        });
+        if (andPrint && onSavedAndPrint) {
+          onSavedAndPrint(created);
+        } else if (onSaved) {
+          onSaved(created);
+        }
+        onClose();
       }
-      onClose();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to save invoice');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -608,7 +718,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
             <div style={{ background: 'var(--bg-card)' }}>
               {/* Billing / Shipping address tabs */}
               <div style={{ display: 'flex', borderBottom: '1px solid var(--border-medium)' }}>
-                {(['billing', 'shipping'] as AddressTab[]).map((tab) => (
+                {(['billing', ...(fieldSettings.shippingAddress.form ? ['shipping'] : [])] as AddressTab[]).map((tab) => (
                   <button
                     key={tab}
                     type="button"
@@ -652,34 +762,46 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
                       <Plus size={11} /> New
                     </button>
                   </div>
-                  <div style={fieldRow}>
-                    <span style={fieldLabel}>Phone:</span>
-                    <input
-                      type="text"
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
-                      placeholder="+91 98471 23456"
-                      style={{ ...inputStyle, flex: 1, padding: '0.25rem 0.4rem' }}
-                    />
-                    <span style={{ ...fieldLabel, minWidth: 55 }}>GSTIN:</span>
-                    <input
-                      type="text"
-                      value={customerTaxId}
-                      onChange={(e) => setCustomerTaxId(e.target.value)}
-                      placeholder="32AABCK..."
-                      style={{ ...inputStyle, flex: 1, padding: '0.25rem 0.4rem' }}
-                    />
-                  </div>
-                  <div style={fieldRow}>
-                    <span style={fieldLabel}>Address:</span>
-                    <textarea
-                      rows={2}
-                      value={billingAddress}
-                      onChange={(e) => setBillingAddress(e.target.value)}
-                      placeholder="Street, locality, city..."
-                      style={{ ...inputStyle, flex: 1, padding: '0.25rem 0.4rem', resize: 'none', height: 42 }}
-                    />
-                  </div>
+                  {(fieldSettings.customerPhone.form || fieldSettings.customerGstin.form) && (
+                    <div style={fieldRow}>
+                      {fieldSettings.customerPhone.form && (
+                        <>
+                          <span style={fieldLabel}>Phone:</span>
+                          <input
+                            type="text"
+                            value={customerPhone}
+                            onChange={(e) => setCustomerPhone(e.target.value)}
+                            placeholder="+91 98471 23456"
+                            style={{ ...inputStyle, flex: 1, padding: '0.25rem 0.4rem' }}
+                          />
+                        </>
+                      )}
+                      {fieldSettings.customerGstin.form && (
+                        <>
+                          <span style={{ ...fieldLabel, minWidth: 55 }}>GSTIN:</span>
+                          <input
+                            type="text"
+                            value={customerTaxId}
+                            onChange={(e) => setCustomerTaxId(e.target.value)}
+                            placeholder="32AABCK..."
+                            style={{ ...inputStyle, flex: 1, padding: '0.25rem 0.4rem' }}
+                          />
+                        </>
+                      )}
+                    </div>
+                  )}
+                  {fieldSettings.billingAddress.form && (
+                    <div style={fieldRow}>
+                      <span style={fieldLabel}>Address:</span>
+                      <textarea
+                        rows={2}
+                        value={billingAddress}
+                        onChange={(e) => setBillingAddress(e.target.value)}
+                        placeholder="Street, locality, city..."
+                        style={{ ...inputStyle, flex: 1, padding: '0.25rem 0.4rem', resize: 'none', height: 42 }}
+                      />
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div style={{ padding: '0.35rem 0' }}>
@@ -746,7 +868,15 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
                 >
                   {isEditingNum ? '🔒' : '✏️'}
                 </button>
-                <span style={{ ...fieldLabel, minWidth: 72, textAlign: 'right' }}>Invoice Date:</span>
+                <span style={{ ...fieldLabel, minWidth: 72, textAlign: 'right' }}>
+                  {activeDocType === 'QUOTATION'
+                    ? 'Quote Date:'
+                    : activeDocType === 'PROFORMA'
+                    ? 'Proforma Date:'
+                    : activeDocType === 'CREDIT_INVOICE'
+                    ? 'Credit Date:'
+                    : 'Invoice Date:'}
+                </span>
                 <input
                   type="text"
                   value={invoiceDate}
@@ -755,59 +885,81 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
                   placeholder="DD-MM-YYYY"
                 />
               </div>
-              <div style={fieldRow}>
-                <span style={fieldLabel}>Purchase Order:</span>
-                <input
-                  type="text"
-                  value={purchaseOrder}
-                  onChange={(e) => setPurchaseOrder(e.target.value)}
-                  placeholder="PO-2026-001"
-                  style={{ ...inputStyle, flex: 1, padding: '0.25rem 0.4rem' }}
-                />
-                <span style={{ ...fieldLabel, minWidth: 56, textAlign: 'right' }}>Due Date:</span>
-                <div style={{ display: 'flex', flex: 1, gap: '2px' }}>
-                  <input
-                    type="text"
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    style={{ ...inputStyle, flex: 1, padding: '0.25rem 0.4rem' }}
-                    placeholder="DD-MM-YYYY"
-                  />
-                  {[0,7,15,30].map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => setDueDate(dueFormatted(d))}
-                      style={{ ...toolBtn, padding: '0.15rem 0.28rem', fontSize: '0.62rem', border: '1px solid var(--border-subtle)' }}
-                    >
-                      {d === 0 ? 'T' : `+${d}`}
-                    </button>
-                  ))}
+              {(fieldSettings.purchaseOrder.form || fieldSettings.dueDate.form) && (
+                <div style={fieldRow}>
+                  {fieldSettings.purchaseOrder.form && (
+                    <>
+                      <span style={fieldLabel}>Purchase Order:</span>
+                      <input
+                        type="text"
+                        value={purchaseOrder}
+                        onChange={(e) => setPurchaseOrder(e.target.value)}
+                        placeholder="PO-2026-001"
+                        style={{ ...inputStyle, flex: 1, padding: '0.25rem 0.4rem' }}
+                      />
+                    </>
+                  )}
+                  {fieldSettings.dueDate.form && (
+                    <>
+                      <span style={{ ...fieldLabel, minWidth: 56, textAlign: 'right' }}>
+                        {activeDocType === 'QUOTATION' || activeDocType === 'PROFORMA' ? 'Valid Until:' : 'Due Date:'}
+                      </span>
+                      <div style={{ display: 'flex', flex: 1, gap: '2px' }}>
+                        <input
+                          type="text"
+                          value={dueDate}
+                          onChange={(e) => setDueDate(e.target.value)}
+                          style={{ ...inputStyle, flex: 1, padding: '0.25rem 0.4rem' }}
+                          placeholder="DD-MM-YYYY"
+                        />
+                        {[0,7,15,30].map((d) => (
+                          <button
+                            key={d}
+                            type="button"
+                            onClick={() => setDueDate(dueFormatted(d))}
+                            style={{ ...toolBtn, padding: '0.15rem 0.28rem', fontSize: '0.62rem', border: '1px solid var(--border-subtle)' }}
+                          >
+                            {d === 0 ? 'T' : `+${d}`}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
                 </div>
-              </div>
-              <div style={fieldRow}>
-                <span style={fieldLabel}>Payment Method:</span>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
-                  style={{ ...inputStyle, flex: 1, padding: '0.25rem 0.4rem' }}
-                >
-                  <option value="Cash">Cash</option>
-                  <option value="UPI">UPI / GPay / PhonePe</option>
-                  <option value="Bank Transfer">Bank Transfer (NEFT/RTGS)</option>
-                  <option value="Card">Debit / Credit Card</option>
-                  <option value="Cheque">Cheque</option>
-                  <option value="Other">Other</option>
-                </select>
-                <span style={{ ...fieldLabel, minWidth: 75, textAlign: 'right' }}>Salesperson:</span>
-                <input
-                  type="text"
-                  value={salesperson}
-                  onChange={(e) => setSalesperson(e.target.value)}
-                  placeholder="Agent..."
-                  style={{ ...inputStyle, flex: 1, padding: '0.25rem 0.4rem' }}
-                />
-              </div>
+              )}
+              {(fieldSettings.paymentMethod.form || fieldSettings.salesperson.form) && (
+                <div style={fieldRow}>
+                  {fieldSettings.paymentMethod.form && activeDocType !== 'QUOTATION' && (
+                    <>
+                      <span style={fieldLabel}>Payment Method:</span>
+                      <select
+                        value={paymentMethod}
+                        onChange={(e) => setPaymentMethod(e.target.value)}
+                        style={{ ...inputStyle, flex: 1, padding: '0.25rem 0.4rem' }}
+                      >
+                        <option value="Cash">Cash</option>
+                        <option value="UPI">UPI / GPay / PhonePe</option>
+                        <option value="Bank Transfer">Bank Transfer (NEFT/RTGS)</option>
+                        <option value="Card">Debit / Credit Card</option>
+                        <option value="Cheque">Cheque</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </>
+                  )}
+                  {fieldSettings.salesperson.form && (
+                    <>
+                      <span style={{ ...fieldLabel, minWidth: 75, textAlign: 'right' }}>Salesperson:</span>
+                      <input
+                        type="text"
+                        value={salesperson}
+                        onChange={(e) => setSalesperson(e.target.value)}
+                        placeholder="Agent..."
+                        style={{ ...inputStyle, flex: 1, padding: '0.25rem 0.4rem' }}
+                      />
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -828,7 +980,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
             <Trash2 size={13} color="var(--danger)" /> Delete
           </button>
           {/* Discount - inline toggle */}
-          {activeToolField === 'discount' ? (
+          {fieldSettings.invoiceDiscount.form && (activeToolField === 'discount' ? (
             <input
               type="number"
               min="0"
@@ -857,10 +1009,10 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
             >
               <Tag size={13} /> Discount{invDiscount > 0 ? ` ₹${invDiscount}` : ''}
             </button>
-          )}
+          ))}
 
           {/* Shipment - inline toggle */}
-          {activeToolField === 'shipment' ? (
+          {fieldSettings.shipment.form && (activeToolField === 'shipment' ? (
             <input
               type="number"
               min="0"
@@ -889,10 +1041,10 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
             >
               <Truck size={13} /> Shipment{shippingCharge > 0 ? ` ₹${shippingCharge}` : ''}
             </button>
-          )}
+          ))}
 
           {/* Stamp Duty - inline toggle */}
-          {activeToolField === 'stampduty' ? (
+          {fieldSettings.stampDuty.form && (activeToolField === 'stampduty' ? (
             <input
               type="number"
               min="0"
@@ -921,21 +1073,26 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
             >
               <CheckCircle2 size={13} /> Stamp Duty{stampDuty > 0 ? ` ₹${stampDuty}` : ''}
             </button>
+          ))}
+          {activeDocType !== 'QUOTATION' && (
+            <button
+              type="button"
+              onClick={handlePaidInFull}
+              style={{ ...toolBtn, color: 'var(--success)', borderColor: 'var(--success)' }}
+            >
+              <Coins size={13} color="var(--success)" /> {activeDocType === 'CREDIT_INVOICE' ? 'Refunded in full' : 'Paid in full'}
+            </button>
           )}
-          <button
-            type="button"
-            onClick={handlePaidInFull}
-            style={{ ...toolBtn, color: 'var(--success)', borderColor: 'var(--success)' }}
-          >
-            <Coins size={13} color="var(--success)" /> Paid in full
-          </button>
         </div>
 
         {/* ── ROW 3: Content tabs + table/notes area ─────────────── */}
         <div style={{ border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
           {/* Tab bar */}
           <div style={{ display: 'flex', background: 'var(--bg-surface)', borderBottom: '1px solid var(--border-medium)' }}>
-            {(['items', 'payments', 'message', 'notes'] as const).map((tab) => (
+            {(activeDocType === 'QUOTATION'
+              ? (['items', 'message', 'notes'] as const)
+              : (['items', 'payments', 'message', 'notes'] as const)
+            ).map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -960,11 +1117,11 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
                       <th style={{ padding: '0.38rem 0.5rem', width: '25%' }}>Item</th>
                       <th style={{ padding: '0.38rem 0.4rem', width: '18%' }}>Description</th>
                       <th style={{ padding: '0.38rem 0.35rem', width: 60, textAlign: 'right' }}>Quantity</th>
-                      <th style={{ padding: '0.38rem 0.35rem', width: 55, textAlign: 'center' }}>Units</th>
+                      {fieldSettings.units.form && <th style={{ padding: '0.38rem 0.35rem', width: 55, textAlign: 'center' }}>Units</th>}
                       <th style={{ padding: '0.38rem 0.4rem', width: 90, textAlign: 'right' }}>Unit price</th>
-                      <th style={{ padding: '0.38rem 0.35rem', width: 75, textAlign: 'right' }}>Discount</th>
-                      <th style={{ padding: '0.38rem 0.35rem', width: 55, textAlign: 'right' }}>Tax %</th>
-                      <th style={{ padding: '0.38rem 0.4rem', width: 75, textAlign: 'right' }}>Tax amount</th>
+                      {fieldSettings.discount.form && <th style={{ padding: '0.38rem 0.35rem', width: 75, textAlign: 'right' }}>Discount</th>}
+                      {fieldSettings.taxPercent.form && <th style={{ padding: '0.38rem 0.35rem', width: 55, textAlign: 'right' }}>Tax %</th>}
+                      {fieldSettings.taxAmount.form && <th style={{ padding: '0.38rem 0.4rem', width: 75, textAlign: 'right' }}>Tax amount</th>}
                       <th style={{ padding: '0.38rem 0.4rem', width: 85, textAlign: 'right' }}>Sub-Total</th>
                       <th style={{ padding: '0.38rem 0.4rem', width: 85, textAlign: 'right' }}>Total</th>
                       <th style={{ padding: '0.38rem 0.25rem', width: 26, textAlign: 'center' }}></th>
@@ -1019,17 +1176,19 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
                               style={{ ...inputStyle, padding: '0.2rem 0.3rem', textAlign: 'right', width: 55 }}
                             />
                           </td>
-                          <td style={{ padding: '0.3rem 0.25rem', textAlign: 'center' }}>
-                            <select
-                              value={it.units || 'pcs'}
-                              onChange={(e) => updateItem(it.id, { units: e.target.value })}
-                              style={{ ...inputStyle, padding: '0.2rem 0.25rem', width: 50, textAlign: 'center' }}
-                            >
-                              {['pcs', 'kg', 'g', 'lt', 'ml', 'mtr', 'sqft', 'hr', 'day', 'set', 'box', 'nos'].map((u) => (
-                                <option key={u} value={u}>{u}</option>
-                              ))}
-                            </select>
-                          </td>
+                          {fieldSettings.units.form && (
+                            <td style={{ padding: '0.3rem 0.25rem', textAlign: 'center' }}>
+                              <select
+                                value={it.units || 'pcs'}
+                                onChange={(e) => updateItem(it.id, { units: e.target.value })}
+                                style={{ ...inputStyle, padding: '0.2rem 0.25rem', width: 50, textAlign: 'center' }}
+                              >
+                                {['pcs', 'kg', 'g', 'lt', 'ml', 'mtr', 'sqft', 'hr', 'day', 'set', 'box', 'nos'].map((u) => (
+                                  <option key={u} value={u}>{u}</option>
+                                ))}
+                              </select>
+                            </td>
+                          )}
                           <td style={{ padding: '0.3rem 0.3rem' }}>
                             <input
                               type="number"
@@ -1040,28 +1199,34 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
                               style={{ ...inputStyle, padding: '0.2rem 0.3rem', textAlign: 'right', width: 80 }}
                             />
                           </td>
-                          <td style={{ padding: '0.3rem 0.25rem' }}>
-                            <input
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              value={it.discountValue || 0}
-                              onChange={(e) => updateItem(it.id, { discountValue: parseFloat(e.target.value) || 0 })}
-                              style={{ ...inputStyle, padding: '0.2rem 0.3rem', textAlign: 'right', width: 65 }}
-                            />
-                          </td>
-                          <td style={{ padding: '0.3rem 0.25rem' }}>
-                            <input
-                              type="number"
-                              min="0"
-                              max="100"
-                              step="0.1"
-                              value={it.taxRate}
-                              onChange={(e) => updateItem(it.id, { taxRate: parseFloat(e.target.value) || 0 })}
-                              style={{ ...inputStyle, padding: '0.2rem 0.25rem', textAlign: 'right', width: 48 }}
-                            />
-                          </td>
-                          <td style={{ padding: '0.3rem 0.35rem', textAlign: 'right', color: 'var(--text-secondary)' }}>₹{tax.toFixed(2)}</td>
+                          {fieldSettings.discount.form && (
+                            <td style={{ padding: '0.3rem 0.25rem' }}>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={it.discountValue || 0}
+                                onChange={(e) => updateItem(it.id, { discountValue: parseFloat(e.target.value) || 0 })}
+                                style={{ ...inputStyle, padding: '0.2rem 0.3rem', textAlign: 'right', width: 65 }}
+                              />
+                            </td>
+                          )}
+                          {fieldSettings.taxPercent.form && (
+                            <td style={{ padding: '0.3rem 0.25rem' }}>
+                              <input
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="0.1"
+                                value={it.taxRate}
+                                onChange={(e) => updateItem(it.id, { taxRate: parseFloat(e.target.value) || 0 })}
+                                style={{ ...inputStyle, padding: '0.2rem 0.25rem', textAlign: 'right', width: 48 }}
+                              />
+                            </td>
+                          )}
+                          {fieldSettings.taxAmount.form && (
+                            <td style={{ padding: '0.3rem 0.35rem', textAlign: 'right', color: 'var(--text-secondary)' }}>₹{tax.toFixed(2)}</td>
+                          )}
                           <td style={{ padding: '0.3rem 0.35rem', textAlign: 'right', color: 'var(--text-secondary)' }}>₹{lineSub.toFixed(2)}</td>
                           <td style={{ padding: '0.3rem 0.4rem', textAlign: 'right', fontWeight: 700, color: 'var(--primary-400)' }}>₹{lineTot.toFixed(2)}</td>
                           <td style={{ padding: '0.3rem 0.2rem', textAlign: 'center' }}>
@@ -1142,19 +1307,33 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
               <span style={{ fontWeight: 700, background: 'var(--bg-app)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-sm)', padding: '0.1rem 0.5rem', minWidth: 80, textAlign: 'right', display: 'inline-block' }}>
                 ₹ {itemsSubtotal.toFixed(2)}
               </span>
-              <span style={{ color: 'var(--text-muted)', fontWeight: 600, marginLeft: '0.5rem' }}>Invoice total:</span>
+              <span style={{ color: 'var(--text-muted)', fontWeight: 600, marginLeft: '0.5rem' }}>
+                {activeDocType === 'QUOTATION'
+                  ? 'Quote total:'
+                  : activeDocType === 'PROFORMA'
+                  ? 'Proforma total:'
+                  : activeDocType === 'CREDIT_INVOICE'
+                  ? 'Credit total:'
+                  : 'Invoice total:'}
+              </span>
               <span style={{ fontWeight: 700, background: 'var(--bg-app)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-sm)', padding: '0.1rem 0.5rem', minWidth: 80, textAlign: 'right', display: 'inline-block' }}>
                 ₹ {invoiceTotal.toFixed(2)}
               </span>
-              <span style={{ color: 'var(--text-muted)', fontWeight: 600, marginLeft: '0.5rem' }}>Paid:</span>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={totalPaid}
-                onChange={(e) => setAmountPaidManual(Math.max(0, parseFloat(e.target.value) || 0))}
-                style={{ ...inputStyle, width: 90, padding: '0.1rem 0.4rem', textAlign: 'right', fontWeight: 700 }}
-              />
+              {activeDocType !== 'QUOTATION' && (
+                <>
+                  <span style={{ color: 'var(--text-muted)', fontWeight: 600, marginLeft: '0.5rem' }}>
+                    {activeDocType === 'CREDIT_INVOICE' ? 'Refunded:' : 'Paid:'}
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={totalPaid}
+                    onChange={(e) => setAmountPaidManual(Math.max(0, parseFloat(e.target.value) || 0))}
+                    style={{ ...inputStyle, width: 90, padding: '0.1rem 0.4rem', textAlign: 'right', fontWeight: 700 }}
+                  />
+                </>
+              )}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
               <button
@@ -1217,9 +1396,12 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
               </button>
             </div>
           </div>
-          {/* Row 2 of bottom strip */}
+          {/* Row 2 of bottom strip (hidden for Quotations since no payment is due) */}
+          {activeDocType !== 'QUOTATION' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', padding: '0.22rem 0.6rem' }}>
-            <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Total due:</span>
+            <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>
+              {activeDocType === 'CREDIT_INVOICE' ? 'Credit due:' : 'Total due:'}
+            </span>
             <span
               style={{
                 fontWeight: 700,
@@ -1268,6 +1450,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
               ₹ 0.00
             </span>
           </div>
+          )}
         </div>
 
         {/* ── Add New Customer Quick Modal ────────────────────────── */}
@@ -1308,12 +1491,17 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
                 <button type="button" onClick={() => setShowAddCustomerModal(false)} style={{ padding: '0.5rem 1rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-medium)', background: 'var(--bg-app)', color: 'var(--text-secondary)', cursor: 'pointer', fontWeight: 600 }}>Cancel</button>
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     if (!newCustName.trim()) return;
-                    const created = addCustomer({ name: newCustName.trim(), phone: newCustPhone, city: newCustCity, address: newCustAddress, email: '', taxNumber: '' });
-                    selectCustomer(created);
-                    setShowAddCustomerModal(false);
-                    setNewCustName(''); setNewCustPhone(''); setNewCustCity(''); setNewCustAddress('');
+                    try {
+                      const created = await addCustomer({ name: newCustName.trim(), phone: newCustPhone, city: newCustCity, address: newCustAddress, email: '', taxNumber: '' });
+                      selectCustomer(created);
+                      setShowAddCustomerModal(false);
+                      setNewCustName(''); setNewCustPhone(''); setNewCustCity(''); setNewCustAddress('');
+                      toast.success(`Customer "${created.name}" added`);
+                    } catch (err: any) {
+                      toast.error(err?.response?.data?.message || 'Failed to add customer');
+                    }
                   }}
                   style={{ padding: '0.5rem 1.25rem', borderRadius: 'var(--radius-md)', background: 'linear-gradient(135deg, var(--primary-500), var(--primary-600))', color: '#fff', border: 'none', cursor: 'pointer', fontWeight: 700 }}
                 >

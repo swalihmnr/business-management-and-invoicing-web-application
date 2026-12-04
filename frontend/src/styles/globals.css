@@ -226,3 +226,49 @@ textarea:focus {
     print-color-adjust: exact !important;
   }
 }
+
+/* ── Responsive Web Enhancements (Desktop untouched > 960px) ──── */
+.sales-filter-grid {
+  grid-template-columns: auto 1fr auto;
+}
+
+@media (max-width: 960px) {
+  .sales-filter-grid,
+  .invoice-visibility-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 768px) {
+  h1 {
+    font-size: 1.35rem;
+  }
+  h2 {
+    font-size: 1.15rem;
+  }
+  table {
+    font-size: 0.8rem;
+  }
+  .app-titlebar {
+    height: auto !important;
+    min-height: 28px;
+    padding: 0.25rem 0.65rem !important;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+  .app-titlebar-sub,
+  .app-titlebar-fy {
+    display: none !important;
+  }
+  .app-menubar {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 520px) {
+  .app-titlebar-trial {
+    display: none !important;
+  }
+}

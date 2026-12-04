@@ -1,0 +1,35 @@
+{
+  "name": "bizinvoice-desktop",
+  "version": "1.0.2",
+  "description": "BizInvoice Desktop Wrapper (Windows, Linux, macOS) for the local-first web application",
+  "author": "BizInvoice Team <support@bizinvoice.local>",
+  "homepage": "https://bizinvoice.local",
+  "main": "dist/main.js",
+  "private": true,
+  "scripts": {
+    "build": "tsc && node scripts/prepare-config.js",
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/tests/*.test.js",
+    "start": "npm run build && node scripts/launch-electron.js",
+    "prepare:pg": "node scripts/prepare-postgres.js",
+    "prepare:pg:linux": "node scripts/prepare-postgres.js --targets=linux-x64",
+    "prepare:pg:win": "node scripts/prepare-postgres.js --targets=win-x64",
+    "prepare:pg:mac": "node scripts/prepare-postgres.js --targets=mac-x64,mac-arm64",
+    "prepare:all": "npm --prefix ../frontend run build && npm --prefix ../backend run db:generate && npm --prefix ../backend run build && npm --prefix ../agent run build && npm run build",
+    "dist:linux": "npm run prepare:pg:linux && npm run prepare:all && electron-builder --config electron-builder.yml --linux AppImage deb && node scripts/generate-checksums.js",
+    "dist:win": "npm run prepare:pg:win && npm run prepare:all && electron-builder --config electron-builder.yml --win nsis portable && node scripts/generate-checksums.js",
+    "dist:win:zip": "npm run prepare:pg:win && npm run prepare:all && electron-builder --config electron-builder.yml --win zip -c.win.signAndEditExecutable=false && node scripts/generate-checksums.js",
+    "dist:mac": "npm run prepare:pg:mac && npm run prepare:all && electron-builder --config electron-builder.yml --mac dmg zip && node scripts/generate-checksums.js",
+    "dist:mac:universal": "npm run prepare:pg:mac && npm run prepare:all && electron-builder --config electron-builder.yml --mac dmg --universal && node scripts/generate-checksums.js",
+    "checksums": "node scripts/generate-checksums.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.8.1",
+    "@types/pg": "^8.23.1",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.6.3"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}

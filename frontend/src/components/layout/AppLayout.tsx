@@ -1,22 +1,49 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth.store';
+import { useInvoiceStore } from '../../store/invoice.store';
+import { useCustomerStore } from '../../store/customer.store';
+import { useProductStore } from '../../store/product.store';
+import { useCategoryStore } from '../../store/category.store';
+import { useInvoiceSettingsStore } from '../../store/invoiceSettings.store';
 import { useThemeStore } from '../../store/theme.store';
 import { useNotificationStore } from '../../store/notification.store';
+import { useLicenseStore } from '../../store/license.store';
+import { useInvoiceThemeStore } from '../../store/invoiceTheme.store';
 import {
   FileText, PlusCircle, Users, Package, Grid,
-  ShoppingCart, Coins, BarChart2,
-  Sun, Moon, LogOut, Palette, Printer, Keyboard, Info
+  ShoppingCart, Coins, BarChart2, ShieldCheck, HardDrive, CreditCard,
+  Sun, Moon, LogOut, Palette, Printer, Keyboard, Info, ArrowRightLeft
 } from 'lucide-react';
 import { InvoiceThemeModal } from '../invoices/InvoiceThemeModal';
 import { HelpModal } from './HelpModal';
+import { isDesktop } from '../../utils/platform';
 
 export const AppLayout: React.FC = () => {
-  const { user, logout } = useAuthStore();
+  const { user, logout, hydrateMe, isAdmin } = useAuthStore();
+  const fetchInvoices = useInvoiceStore((s) => s.fetchInvoices);
+  const fetchAllPayments = useInvoiceStore((s) => s.fetchAllPayments);
+  const fetchCustomers = useCustomerStore((s) => s.fetchCustomers);
+  const fetchProducts = useProductStore((s) => s.fetchProducts);
+  const fetchCategories = useCategoryStore((s) => s.fetchCategories);
+  const fetchFieldSettings = useInvoiceSettingsStore((s) => s.fetchSettings);
   const { theme, toggleTheme } = useThemeStore();
   const { showConfirm } = useNotificationStore();
+  const { status: licenseStatus, loadLicenseStatus } = useLicenseStore();
+  const companyName = useInvoiceThemeStore((s) => s.themeConfig.companyName);
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    hydrateMe();
+    fetchInvoices();
+    fetchAllPayments();
+    fetchCustomers();
+    fetchProducts();
+    fetchCategories();
+    fetchFieldSettings();
+    loadLicenseStatus();
+  }, [hydrateMe, fetchInvoices, fetchAllPayments, fetchCustomers, fetchProducts, fetchCategories, fetchFieldSettings, loadLicenseStatus]);
 
   const [activeMenu, setActiveMenu] = useState<'program' | 'settings' | 'tools' | 'help' | null>(null);
   const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
@@ -107,6 +134,46 @@ export const AppLayout: React.FC = () => {
       onClick: () => navigate('/reports'),
       active: location.pathname === '/reports' || (location.pathname.startsWith('/reports') && location.pathname !== '/reports/categories' && location.pathname !== '/reports/profit'),
     },
+    {
+      label: 'Import / Export',
+      path: '/data-transfer',
+      Icon: ArrowRightLeft,
+      color: '#0d9488',
+      bg: '#ccfbf1',
+      onClick: () => navigate('/data-transfer'),
+      active: location.pathname.startsWith('/data-transfer'),
+    },
+    ...(isAdmin() && !isDesktop()
+      ? [
+          {
+            label: 'Admin Panel',
+            path: '/admin',
+            Icon: ShieldCheck,
+            color: '#7c3aed',
+            bg: '#ede9fe',
+            onClick: () => navigate('/admin'),
+            active: location.pathname.startsWith('/admin'),
+          },
+          {
+            label: 'Remote Backup',
+            path: '/backup',
+            Icon: HardDrive,
+            color: '#0891b2',
+            bg: '#cffafe',
+            onClick: () => navigate('/backup'),
+            active: location.pathname.startsWith('/backup'),
+          },
+        ]
+      : []),
+    {
+      label: 'Account & Plans',
+      path: '/subscription',
+      Icon: CreditCard,
+      color: '#9333ea',
+      bg: '#f3e8ff',
+      onClick: () => navigate('/subscription'),
+      active: location.pathname.startsWith('/subscription'),
+    },
   ];
 
   return (
@@ -122,6 +189,7 @@ export const AppLayout: React.FC = () => {
     >
       {/* ── 1. Reference Crimson Title Bar ────────────────────────────── */}
       <div
+        className="app-titlebar"
         style={{
           height: '28px',
           background: '#a81c1c',
@@ -136,19 +204,28 @@ export const AppLayout: React.FC = () => {
           boxShadow: '0 1px 3px rgba(0, 0, 0, 0.2)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
           <FileText size={14} color="#ffffff" />
-          <span style={{ fontWeight: 700, letterSpacing: '0.02em' }}>SIGNAL Advertising Experts</span>
-          <span style={{ opacity: 0.75, fontSize: '0.7rem' }}>• Invoicing & Accounting</span>
+          <span style={{ fontWeight: 700, letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>{companyName || 'BizInvoice'}</span>
+          <span className="app-titlebar-sub" style={{ opacity: 0.75, fontSize: '0.7rem', whiteSpace: 'nowrap' }}>• Invoicing & Accounting</span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '0.72rem' }}>
-          <span style={{ opacity: 0.9 }}>Financial Year: <strong>2026-2027</strong></span>
-          <span style={{ opacity: 0.4 }}>|</span>
-          <span
+        <div className="app-titlebar-right" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '0.72rem' }}>
+          <span className="app-titlebar-fy" style={{ opacity: 0.9, whiteSpace: 'nowrap' }}>Financial Year: <strong>2026-2027</strong></span>
+          <span className="app-titlebar-fy" style={{ opacity: 0.4 }}>|</span>
+          <button
+            type="button"
+            onClick={() => navigate('/subscription')}
+            className="app-titlebar-trial"
             style={{
-              background: 'rgba(234, 179, 8, 0.22)',
-              border: '1px solid rgba(253, 224, 71, 0.55)',
-              color: '#fef08a',
+              background:
+                licenseStatus?.licenseStatus === 'active'
+                  ? 'rgba(34, 197, 94, 0.22)'
+                  : 'rgba(234, 179, 8, 0.22)',
+              border:
+                licenseStatus?.licenseStatus === 'active'
+                  ? '1px solid rgba(134, 239, 172, 0.55)'
+                  : '1px solid rgba(253, 224, 71, 0.55)',
+              color: licenseStatus?.licenseStatus === 'active' ? '#dcfce7' : '#fef08a',
               padding: '2px 8px',
               borderRadius: '3px',
               fontSize: '0.7rem',
@@ -156,17 +233,37 @@ export const AppLayout: React.FC = () => {
               display: 'inline-flex',
               alignItems: 'center',
               gap: '5px',
+              whiteSpace: 'nowrap',
+              cursor: 'pointer',
             }}
           >
-            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#facc15' }} />
-            [Not Registered - Test / Trial Version]
-          </span>
+            <span
+              style={{
+                width: '6px',
+                height: '6px',
+                borderRadius: '50%',
+                background: licenseStatus?.licenseStatus === 'active' ? '#4ade80' : '#facc15',
+              }}
+            />
+            {licenseStatus?.licenseStatus === 'active'
+              ? licenseStatus.subscriptionStatus === 'trialing'
+                ? `Free Trial • ${licenseStatus.remainingDays}d left`
+                : `${licenseStatus.plan?.name || 'Licensed'}`
+              : licenseStatus?.licenseStatus === 'expired'
+              ? 'Subscription Expired • Read-Only'
+              : licenseStatus?.licenseStatus === 'offline_lease_expired'
+              ? 'Offline Lease Expired • Sync Needed'
+              : licenseStatus?.licenseStatus === 'revoked'
+              ? 'License Revoked'
+              : '[Activate Trial / License]'}
+          </button>
         </div>
       </div>
 
       {/* ── 2. Menu Bar ────────────────────────────────────────────── */}
       <div
         ref={menuRef}
+        className="app-menubar"
         style={{
           height: '26px',
           background: 'var(--bg-surface)',
@@ -349,6 +446,15 @@ export const AppLayout: React.FC = () => {
               </button>
               <button
                 type="button"
+                onClick={() => { navigate('/subscription'); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <span>Account, Subscription &amp; Plans</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => { toggleTheme(); setActiveMenu(null); }}
                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
                 onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
@@ -433,6 +539,17 @@ export const AppLayout: React.FC = () => {
                 onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
               >
                 <span>Inventory & Stock Report</span>
+              </button>
+              <div style={{ height: '1px', background: 'var(--border-subtle)', margin: '3px 0' }} />
+              <button
+                type="button"
+                onClick={() => { navigate('/data-transfer'); setActiveMenu(null); }}
+                style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '6px 10px', borderRadius: '4px', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer', width: '100%' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+              >
+                <ArrowRightLeft size={13} color="var(--primary-500)" />
+                <span>Import & Export Data (CSV / JSON)...</span>
               </button>
             </div>
           )}
@@ -657,6 +774,48 @@ export const AppLayout: React.FC = () => {
 
       {/* ── Main Workspace Content Area ────────────────────────────── */}
       <main style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
+        {isDesktop() &&
+          licenseStatus &&
+          licenseStatus.licenseStatus !== 'active' &&
+          licenseStatus.licenseStatus !== 'unlicensed' &&
+          !location.pathname.startsWith('/subscription') && (
+            <div
+              style={{
+                margin: '0.4rem 0.85rem 0',
+                padding: '0.55rem 0.9rem',
+                borderRadius: 'var(--radius-sm)',
+                background: 'rgba(234, 179, 8, 0.12)',
+                border: '1px solid rgba(234, 179, 8, 0.4)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                fontSize: '0.8rem',
+              }}
+            >
+              <span>
+                {licenseStatus.error || 'Your subscription or offline lease needs attention.'}{' '}
+                Existing invoices and backups remain accessible in read-only mode.
+              </span>
+              <button
+                type="button"
+                onClick={() => navigate('/subscription')}
+                style={{
+                  background: '#a81c1c',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: '4px',
+                  padding: '4px 10px',
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Manage Subscription
+              </button>
+            </div>
+          )}
         <div
           style={{
             maxWidth: '100%',

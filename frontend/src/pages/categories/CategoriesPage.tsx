@@ -16,6 +16,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { isMeaningfulName } from '../../utils/validation';
 import { useNavigate } from 'react-router-dom';
 
 const PRESET_COLORS = [
@@ -82,11 +83,11 @@ export const CategoriesPage: React.FC = () => {
     setModalOpen(true);
   };
 
-  const handleSaveCategory = (e: React.FormEvent) => {
+  const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
-    if (!trimmed) {
-      toast.error('Category name is required');
+    if (!isMeaningfulName(trimmed, 2)) {
+      toast.error('Category name must be at least 2 characters and contain letters');
       return;
     }
 
@@ -126,12 +127,23 @@ export const CategoriesPage: React.FC = () => {
   const handleDeleteCategory = (cat: CategoryItem) => {
     const linked = categoryStats[cat.name]?.productCount || 0;
     if (linked > 0) {
-      if (!confirm(`This category is currently assigned to ${linked} product(s). Delete it anyway?`)) {
-        return;
-      }
+      toast.error(`Cannot delete "${cat.name}" — ${linked} product(s) are assigned to it. Reassign them first.`);
+      return;
     }
-    deleteCategory(cat.id);
-    toast.success(`Category "${cat.name}" deleted.`);
+    toast(`Delete category "${cat.name}"?`, {
+      action: {
+        label: 'Delete',
+        onClick: async () => {
+          try {
+            await deleteCategory(cat.id);
+            toast.success(`Category "${cat.name}" deleted.`);
+          } catch (err: any) {
+            toast.error(err?.response?.data?.message || 'Failed to delete category');
+          }
+        },
+      },
+      cancel: { label: 'Cancel', onClick: () => {} },
+    });
   };
 
   return (

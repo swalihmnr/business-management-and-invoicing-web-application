@@ -53,15 +53,17 @@ export const authenticate = async (
         id: true,
         email: true,
         name: true,
+        role: true,
         isActive: true,
+        isSuspended: true,
         business: {
           select: { id: true },
         },
       },
     });
 
-    if (!user || !user.isActive) {
-      throw ApiError.unauthorized('Account not found or deactivated');
+    if (!user || !user.isActive || user.isSuspended) {
+      throw ApiError.unauthorized('Account not found, deactivated, or suspended');
     }
 
     // Attach to request for use in controllers/services
@@ -69,6 +71,7 @@ export const authenticate = async (
       id: user.id,
       email: user.email,
       name: user.name,
+      role: user.role,
       businessId: user.business?.id,
     };
 

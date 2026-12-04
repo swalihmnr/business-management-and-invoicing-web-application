@@ -25,6 +25,7 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
   );
   const [referenceNumber, setReferenceNumber] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Synchronize amount when invoice changes
   React.useEffect(() => {
@@ -35,10 +36,11 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
 
   if (!invoice) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
-    if (amount <= 0) {
+    if (!Number.isFinite(amount) || amount <= 0) {
       toast.error('Payment amount must be greater than zero');
       return;
     }
@@ -48,20 +50,32 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
       return;
     }
 
-    const recorded = recordPayment(invoice.id, {
-      amount,
-      paymentDate,
-      paymentMethod,
-      referenceNumber: referenceNumber || undefined,
-      notes: notes || undefined,
-    });
+    if (!paymentDate || Number.isNaN(Date.parse(paymentDate))) {
+      toast.error('Please select a valid payment date');
+      return;
+    }
 
-    if (recorded) {
-      toast.success(`Payment of ₹${amount.toFixed(2)} recorded!`, {
-        description: `Invoice ${invoice.invoiceNumber} updated.`,
-        icon: <CheckCircle2 size={18} color="var(--success)" />,
+    setIsSubmitting(true);
+    try {
+      const recorded = await recordPayment(invoice.id, {
+        amount,
+        paymentDate,
+        paymentMethod,
+        referenceNumber: referenceNumber.trim() || undefined,
+        notes: notes.trim() || undefined,
       });
-      onClose();
+
+      if (recorded) {
+        toast.success(`Payment of ₹${amount.toFixed(2)} recorded!`, {
+          description: `Invoice ${invoice.invoiceNumber} updated.`,
+          icon: <CheckCircle2 size={18} color="var(--success)" />,
+        });
+        onClose();
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to record payment');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -171,10 +185,10 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.5rem' }}>
-          <Button type="button" variant="secondary" onClick={onClose}>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" icon={<CreditCard size={16} />}>
+          <Button type="submit" variant="primary" icon={<CreditCard size={16} />} isLoading={isSubmitting}>
             Confirm Payment
           </Button>
         </div>

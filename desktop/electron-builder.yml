@@ -1,0 +1,77 @@
+appId: com.bizinvoice.app
+productName: BizInvoice
+directories:
+  output: release
+files:
+  - dist/**/*
+  - package.json
+extraResources:
+  - from: build/icon.png
+    to: build/icon.png
+  - from: ../frontend/dist
+    to: frontend/dist
+  - from: ../backend/dist
+    to: backend/dist
+  - from: ../backend/node_modules
+    to: backend/node_modules
+  - from: ../backend/prisma
+    to: backend/prisma
+  - from: pg-bin/${os}-${arch}
+    to: pg-bin
+  - from: ../agent/dist
+    to: agent/dist
+  - from: ../agent/node_modules
+    to: agent/node_modules
+  - from: ../agent/scripts
+    to: agent/scripts
+  - from: ../agent/systemd
+    to: agent/systemd
+  - from: ../agent/windows
+    to: agent/windows
+  - from: ../agent/launchd
+    to: agent/launchd
+linux:
+  category: Office
+  icon: build/icon.png
+  artifactName: BizInvoice-${version}-linux-${arch}.${ext}
+  target:
+    - AppImage
+    - deb
+  maintainer: BizInvoice Team <support@bizinvoice.local>
+deb:
+  depends:
+    - libsecret-1-0
+    - gnome-keyring
+win:
+  icon: build/icon.ico
+  artifactName: BizInvoice-${version}-win-${arch}.${ext}
+  verifyUpdateCodeSignature: true
+  target:
+    - nsis
+    - portable
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  deleteAppDataOnUninstall: false
+mac:
+  category: public.app-category.business
+  icon: build/icon.icns
+  artifactName: BizInvoice-${version}-mac-${arch}.${ext}
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+        - universal
+    - target: zip
+      arch:
+        - x64
+        - arm64
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+afterSign: scripts/notarize.js

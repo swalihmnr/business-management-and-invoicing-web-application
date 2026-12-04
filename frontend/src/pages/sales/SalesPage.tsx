@@ -1,21 +1,26 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
-  Printer, Edit3, Trash2, Palette
+  Printer, Edit3, Trash2, ArrowRightLeft
 } from 'lucide-react';
-import { useInvoiceStore, type InvoiceRecord } from '../../store/invoice.store';
+import { useInvoiceStore, type InvoiceRecord, type DocumentType } from '../../store/invoice.store';
 import { InvoiceWindowModal } from '../../components/invoices/InvoiceWindowModal';
 import { RecordPaymentModal } from '../../components/invoices/RecordPaymentModal';
 import { InvoicePrintModal } from '../../components/invoices/InvoicePrintModal';
-import { InvoiceThemeModal } from '../../components/invoices/InvoiceThemeModal';
 import { useNotificationStore } from '../../store/notification.store';
 import { toast } from 'sonner';
 
 type DisplayInvoicesFilter = 'ALL' | 'PAID' | 'UNPAID';
 
 export const SalesPage: React.FC = () => {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { invoices, deleteInvoice } = useInvoiceStore();
+  const { invoices, deleteInvoice, fetchInvoices, fetchFullInvoice } = useInvoiceStore();
+
+  /* ── Fetch fresh invoice list on mount ── */
+  useEffect(() => {
+    fetchInvoices();
+  }, []);
 
   /* ── Reference Filters ── */
   const [search, setSearch] = useState('');
@@ -37,10 +42,10 @@ export const SalesPage: React.FC = () => {
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
   const [invoiceToEdit, setInvoiceToEdit] = useState<InvoiceRecord | null>(null);
+  const [newDocumentType, setNewDocumentType] = useState<DocumentType>('INVOICE');
   const [paymentModalInvoice, setPaymentModalInvoice] = useState<InvoiceRecord | null>(null);
   const [previewInvoice, setPreviewInvoice] = useState<InvoiceRecord | null>(null);
   const [autoPrintPreview, setAutoPrintPreview] = useState(false);
-  const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
 
   // Auto-open modal if URL has ?new=true
   useEffect(() => {
@@ -52,12 +57,13 @@ export const SalesPage: React.FC = () => {
 
   const { showAlert, showConfirm } = useNotificationStore();
 
-  const handleOpenNewInvoice = () => {
-    setIsInvoiceModalOpen(true);
+  const handleOpenNewDocument = (docType: DocumentType = 'INVOICE') => {
+    setNewDocumentType(docType);
     setInvoiceToEdit(null);
+    setIsInvoiceModalOpen(true);
   };
 
-  const handleOpenEditInvoice = (inv?: InvoiceRecord) => {
+  const handleOpenEditInvoice = async (inv?: InvoiceRecord) => {
     const target = inv || invoices.find((i) => i.id === selectedInvoiceId);
     if (!target) {
       showAlert({
@@ -67,8 +73,18 @@ export const SalesPage: React.FC = () => {
       });
       return;
     }
-    setInvoiceToEdit(target);
-    setIsInvoiceModalOpen(true);
+    // Fetch the full invoice using the store's fetchFullInvoice which uses mapApiInvoice
+    // — this correctly maps ALL fields: customer name, phone, taxId, billing address,
+    //   line items, notes, payments — unlike the list endpoint which only returns _count
+    try {
+      const full = await fetchFullInvoice(target.id);
+      setInvoiceToEdit(full);
+      setIsInvoiceModalOpen(true);
+    } catch {
+      // Network failure — open with whatever the list already has
+      setInvoiceToEdit(target);
+      setIsInvoiceModalOpen(true);
+    }
   };
 
   const handleRecordPayment = (inv?: InvoiceRecord) => {
@@ -141,12 +157,19 @@ export const SalesPage: React.FC = () => {
       if (displayInvoices === 'PAID') matchStatus = isPaid;
       else if (displayInvoices === 'UNPAID') matchStatus = !isPaid;
 
+      const docType = inv.documentType || 'INVOICE';
+      const matchType =
+        (docType === 'INVOICE' && displayTypes.invoice) ||
+        (docType === 'QUOTATION' && displayTypes.quotation) ||
+        (docType === 'PROFORMA' && displayTypes.proforma) ||
+        (docType === 'CREDIT_INVOICE' && displayTypes.creditInvoice);
+
       const matchSalesperson =
         !salesperson || (inv.salesperson && inv.salesperson.toLowerCase().includes(salesperson.toLowerCase().trim()));
 
-      return matchQ && matchStatus && matchSalesperson;
+      return matchQ && matchStatus && matchType && matchSalesperson;
     });
-  }, [invoices, search, displayInvoices, salesperson]);
+  }, [invoices, search, displayInvoices, displayTypes, salesperson]);
 
   /* ── Totals ── */
   const totalAmount = useMemo(() => filtered.reduce((s, i) => s + (i.totalAmount || 0), 0), [filtered]);
@@ -209,13 +232,13 @@ export const SalesPage: React.FC = () => {
 
       {/* ── Grouped Filter Panel (Display | Filter | Display Invoices) ── */}
       <div
+        className="sales-filter-grid"
         style={{
           background: 'var(--bg-surface)',
           border: '1px solid var(--border-subtle)',
           borderRadius: '4px',
           padding: '0.65rem 0.85rem',
           display: 'grid',
-          gridTemplateColumns: 'auto 1fr auto',
           gap: '1rem',
           alignItems: 'stretch',
           boxShadow: 'var(--shadow-sm)',
@@ -425,21 +448,8 @@ export const SalesPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setIsThemeModalOpen(true)}
-          title="Customize invoice branding, logo, colors and layout"
-          style={{
-            ...actionBtnStyle,
-            borderColor: 'var(--border-medium)',
-            color: 'var(--text-primary)',
-          }}
-        >
-          <Palette size={13} color="#ea580c" />
-          <span>Theme & Logo</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={handleOpenNewInvoice}
+          onClick={() => handleOpenNewDocument('INVOICE')}
+          title="New Invoice: Create a standard sales bill for goods or services sold to a customer"
           style={{
             ...actionBtnStyle,
             borderColor: 'var(--success)',
@@ -450,17 +460,32 @@ export const SalesPage: React.FC = () => {
           <span>New Invoice</span>
         </button>
 
-        <button type="button" onClick={() => toast.info('New Quotation')} style={actionBtnStyle}>
+        <button
+          type="button"
+          onClick={() => handleOpenNewDocument('QUOTATION')}
+          title="New Quotation: Send a price estimate to a customer before they confirm the order"
+          style={actionBtnStyle}
+        >
           <div style={{ width: 14, height: 14, borderRadius: '50%', background: 'var(--success)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', fontWeight: 800 }}>+</div>
           <span>New Quotation</span>
         </button>
 
-        <button type="button" onClick={() => toast.info('New Proforma')} style={actionBtnStyle}>
+        <button
+          type="button"
+          onClick={() => handleOpenNewDocument('PROFORMA')}
+          title="New Proforma: Issue a preliminary bill before delivery or advance payment"
+          style={actionBtnStyle}
+        >
           <div style={{ width: 14, height: 14, borderRadius: '50%', background: 'var(--success)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', fontWeight: 800 }}>+</div>
           <span>New Proforma</span>
         </button>
 
-        <button type="button" onClick={() => toast.info('Credit Invoice')} style={actionBtnStyle}>
+        <button
+          type="button"
+          onClick={() => handleOpenNewDocument('CREDIT_INVOICE')}
+          title="Credit Invoice: Issue a credit note or refund adjustment for returned goods or billing corrections"
+          style={actionBtnStyle}
+        >
           <div style={{ width: 14, height: 14, borderRadius: '50%', background: 'var(--success)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', fontWeight: 800 }}>+</div>
           <span>Credit Invoice</span>
         </button>
@@ -468,6 +493,7 @@ export const SalesPage: React.FC = () => {
         <button
           type="button"
           onClick={() => handleRecordPayment()}
+          title="Receipt: Record a payment received from a customer for the selected invoice"
           style={{
             ...actionBtnStyle,
             borderColor: selectedInvoiceId ? 'var(--success)' : 'var(--border-medium)',
@@ -480,6 +506,7 @@ export const SalesPage: React.FC = () => {
         <button
           type="button"
           onClick={() => handleOpenEditInvoice()}
+          title="Edit: Open and modify the selected document (or double-click any row)"
           style={actionBtnStyle}
         >
           <Edit3 size={13} color="#f59e0b" />
@@ -489,10 +516,21 @@ export const SalesPage: React.FC = () => {
         <button
           type="button"
           onClick={() => handleDeleteSelected()}
+          title="Delete: Permanently remove the selected unpaid document"
           style={{ ...actionBtnStyle, color: 'var(--danger)' }}
         >
           <Trash2 size={13} color="var(--danger)" />
           <span>Delete</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate('/data-transfer?entity=invoices')}
+          title="Import historical invoices from CSV or export Sales Ledger"
+          style={{ ...actionBtnStyle, marginLeft: 'auto' }}
+        >
+          <ArrowRightLeft size={13} color="var(--primary-500)" />
+          <span>Import / Export CSV</span>
         </button>
       </div>
 
@@ -591,7 +629,13 @@ export const SalesPage: React.FC = () => {
 
                       {/* Type */}
                       <td style={{ padding: '0.4rem 0.65rem', color: 'var(--text-primary)' }}>
-                        Invoice
+                        {inv.documentType === 'QUOTATION'
+                          ? 'Quotation'
+                          : inv.documentType === 'PROFORMA'
+                          ? 'Proforma'
+                          : inv.documentType === 'CREDIT_INVOICE'
+                          ? 'Credit Invoice'
+                          : 'Invoice'}
                       </td>
 
                       {/* Number */}
@@ -782,12 +826,16 @@ export const SalesPage: React.FC = () => {
           }
         }}
         invoiceToEdit={invoiceToEdit}
+        documentType={invoiceToEdit?.documentType || newDocumentType}
         onSaved={(created) => {
           setIsInvoiceModalOpen(false);
           setInvoiceToEdit(null);
           if (searchParams.get('new')) {
             setSearchParams({});
           }
+          if (created?.documentType === 'QUOTATION') setDisplayTypes((d) => ({ ...d, quotation: true }));
+          if (created?.documentType === 'PROFORMA') setDisplayTypes((d) => ({ ...d, proforma: true }));
+          if (created?.documentType === 'CREDIT_INVOICE') setDisplayTypes((d) => ({ ...d, creditInvoice: true }));
           if (created?.id) setSelectedInvoiceId(created.id);
         }}
         onSavedAndPrint={(created) => {
@@ -796,6 +844,9 @@ export const SalesPage: React.FC = () => {
           if (searchParams.get('new')) {
             setSearchParams({});
           }
+          if (created?.documentType === 'QUOTATION') setDisplayTypes((d) => ({ ...d, quotation: true }));
+          if (created?.documentType === 'PROFORMA') setDisplayTypes((d) => ({ ...d, proforma: true }));
+          if (created?.documentType === 'CREDIT_INVOICE') setDisplayTypes((d) => ({ ...d, creditInvoice: true }));
           if (created?.id) setSelectedInvoiceId(created.id);
           setPreviewInvoice(created);
           setAutoPrintPreview(true);
@@ -818,12 +869,6 @@ export const SalesPage: React.FC = () => {
             setPaymentModalInvoice(target);
           }
         }}
-      />
-
-      {/* Invoice Theme & Branding Customization Modal */}
-      <InvoiceThemeModal
-        isOpen={isThemeModalOpen}
-        onClose={() => setIsThemeModalOpen(false)}
       />
 
       {paymentModalInvoice && (

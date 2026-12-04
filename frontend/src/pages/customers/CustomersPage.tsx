@@ -12,6 +12,7 @@ import {
   Search, ChevronRight, Building2, Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { isMeaningfulName, isValidEmail, isValidPhone, isValidGstin } from '../../utils/validation';
 
 type FilterStatus = 'ALL' | 'PAID' | 'UNPAID';
 
@@ -40,12 +41,45 @@ export const CustomersPage: React.FC = () => {
   const [cCity, setCCity] = useState('');
   const [cState, setCState] = useState('');
 
-  const handleAddCustomer = (e: React.FormEvent) => {
+  const handleAddCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
-    addCustomer({ name: cName, phone: cPhone, email: cEmail, taxNumber: cTax, address: cAddress, city: cCity, state: cState });
-    setAddCustomerOpen(false);
-    setCName(''); setCPhone(''); setCEmail(''); setCTax(''); setCAddress(''); setCCity(''); setCState('');
-    toast.success('Customer added!', { icon: <CheckCircle2 size={18} color="var(--success)" /> });
+    const trimmedName = cName.trim();
+    if (!isMeaningfulName(trimmedName, 2)) {
+      toast.error('Customer name must be at least 2 characters and contain letters');
+      return;
+    }
+    if (!isValidEmail(cEmail)) {
+      toast.error('Please enter a valid email address');
+      return;
+    }
+    if (!isValidPhone(cPhone)) {
+      toast.error('Please enter a valid phone number');
+      return;
+    }
+    if (!isValidGstin(cTax)) {
+      toast.error('Invalid GSTIN format (expected 15-character GSTIN, e.g. 27AAAAA0000A1Z5)');
+      return;
+    }
+    if (customers.some((c) => c.name.trim().toLowerCase() === trimmedName.toLowerCase())) {
+      toast.error(`Customer "${trimmedName}" already exists`);
+      return;
+    }
+    try {
+      await addCustomer({
+        name: trimmedName,
+        phone: cPhone.trim(),
+        email: cEmail.trim(),
+        taxNumber: cTax.trim().toUpperCase(),
+        address: cAddress.trim(),
+        city: cCity.trim(),
+        state: cState.trim(),
+      });
+      setAddCustomerOpen(false);
+      setCName(''); setCPhone(''); setCEmail(''); setCTax(''); setCAddress(''); setCCity(''); setCState('');
+      toast.success('Customer added!', { icon: <CheckCircle2 size={18} color="var(--success)" /> });
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to add customer');
+    }
   };
 
   const handleDelete = (id: string, num: string) => {

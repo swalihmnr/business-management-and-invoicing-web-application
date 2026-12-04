@@ -18,6 +18,7 @@ import prisma from '../config/database';
 export async function generateInvoiceNumber(
   businessId: string,
   tx?: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  documentType: 'INVOICE' | 'QUOTATION' | 'PROFORMA' | 'CREDIT_INVOICE' = 'INVOICE',
 ): Promise<string> {
   const client = tx ?? prisma;
 
@@ -28,6 +29,13 @@ export async function generateInvoiceNumber(
     select: { invoiceCounter: true, invoicePrefix: true },
   });
 
+  const prefixMap: Record<string, string> = {
+    INVOICE: updated.invoicePrefix,
+    QUOTATION: 'QTN',
+    PROFORMA: 'PRO',
+    CREDIT_INVOICE: 'CN',
+  };
+  const prefix = prefixMap[documentType] || updated.invoicePrefix;
   const paddedCounter = String(updated.invoiceCounter).padStart(4, '0');
-  return `${updated.invoicePrefix}-${paddedCounter}`;
+  return `${prefix}-${paddedCounter}`;
 }

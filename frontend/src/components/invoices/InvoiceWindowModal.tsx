@@ -1,23 +1,33 @@
 import React, { useEffect } from 'react';
 import { FileText } from 'lucide-react';
 import { InvoiceEditor } from './InvoiceEditor';
-import { type InvoiceRecord } from '../../store/invoice.store';
+import { type InvoiceRecord, type DocumentType } from '../../store/invoice.store';
 
 interface InvoiceWindowModalProps {
   isOpen: boolean;
   onClose: () => void;
   invoiceToEdit?: InvoiceRecord | null;
+  documentType?: DocumentType;
   onSaved?: (invoice: InvoiceRecord) => void;
   onSavedAndPrint?: (invoice: InvoiceRecord) => void;
 }
+
+const DOC_TYPE_TITLES: Record<DocumentType, string> = {
+  INVOICE: 'Invoice',
+  QUOTATION: 'Quotation',
+  PROFORMA: 'Proforma Invoice',
+  CREDIT_INVOICE: 'Credit Invoice',
+};
 
 export const InvoiceWindowModal: React.FC<InvoiceWindowModalProps> = ({
   isOpen,
   onClose,
   invoiceToEdit,
+  documentType = 'INVOICE',
   onSaved,
   onSavedAndPrint,
 }) => {
+  const activeDocType: DocumentType = invoiceToEdit?.documentType || documentType;
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -80,7 +90,7 @@ export const InvoiceWindowModal: React.FC<InvoiceWindowModalProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-primary)' }}>
             <FileText size={14} color="#a81c1c" />
-            <span>Invoice</span>
+            <span>{DOC_TYPE_TITLES[activeDocType]}</span>
             {invoiceToEdit && (
               <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
                 (#{invoiceToEdit.invoiceNumber})
@@ -161,6 +171,7 @@ export const InvoiceWindowModal: React.FC<InvoiceWindowModalProps> = ({
           <InvoiceEditor
             mode="modal"
             invoiceToEdit={invoiceToEdit}
+            documentType={activeDocType}
             onClose={onClose}
             onSaved={onSaved}
             onSavedAndPrint={onSavedAndPrint}
