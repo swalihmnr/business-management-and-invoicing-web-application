@@ -88,9 +88,26 @@ export const RegisterPage: React.FC = () => {
         startOrSyncSession(otpRes);
         return otpRes;
       } catch (licErr: any) {
-        // Fall back to backend OTP if licensing server is unreachable or customer already exists on licensing server
         const code = licErr?.code;
-        if (code && code !== 'EMAIL_EXISTS') {
+        if (code === 'EMAIL_EXISTS') {
+          const licLogin = await loginLicensing(targetEmail, password).catch(() => null);
+          if (licLogin?.accessToken && licLogin.customer?.emailVerified) {
+            return {
+              email: targetEmail,
+              expiresAt: new Date(Date.now() + 300_000).toISOString(),
+              resendAvailableAt: new Date(Date.now() + 60_000).toISOString(),
+              serverNow: new Date().toISOString(),
+              alreadyActive: true,
+              deliveryMode: 'smtp' as const,
+              directLicensingAccessToken: licLogin.accessToken,
+            };
+          }
+          throw new Error(
+            'This email already has a licensing account. Enter your existing licensing password or use a different email.'
+          );
+        }
+        // Only fall back to backend OTP if licensing server is unreachable (network error without API code)
+        if (code) {
           throw licErr;
         }
       }
@@ -114,7 +131,34 @@ export const RegisterPage: React.FC = () => {
 
     setIsLoading(true);
     try {
-      const otpRes = await dispatchVerificationOtp(validated.name, validated.email);
+      const otpRes: any = await dispatchVerificationOtp(validated.name, validated.email);
+      if (otpRes?.directLicensingAccessToken) {
+        const res = await apiClient.post('/auth/register', {
+          name: validated.name,
+          businessName: validated.businessName,
+          email: validated.email,
+          password,
+          licensingAccessToken: otpRes.directLicensingAccessToken,
+        });
+        const { accessToken, refreshToken, user, business } = res.data.data;
+        clearEmailSession(validated.email);
+        setAuth(
+          {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            businessId: business?.id,
+          },
+          accessToken,
+          refreshToken
+        );
+        await Promise.all([loadLicenseStatus(), loadPlans()]).catch(() => {});
+        toast.success('Verified via existing licensing account! Business created and signed in.');
+        navigate('/sales');
+        return;
+      }
+
       setOtp('');
       setStep('verify');
       if (otpRes.alreadyActive) {

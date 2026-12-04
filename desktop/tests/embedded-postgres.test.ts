@@ -59,8 +59,25 @@ describe('EmbeddedPostgresManager', () => {
           `SELECT tablename FROM pg_tables WHERE schemaname = 'public'`
         );
         const tables = new Set(tablesRes.rows.map((r) => r.tablename));
-        for (const required of ['users', 'businesses', 'customers', 'products', 'invoices', 'password_reset_otps']) {
+        for (const required of [
+          'users',
+          'businesses',
+          'customers',
+          'products',
+          'invoices',
+          'password_reset_otps',
+          'refresh_tokens',
+          'audit_logs',
+        ]) {
           assert.ok(tables.has(required), `Missing table ${required}`);
+        }
+
+        const userColsRes = await client.query<{ column_name: string }>(
+          `SELECT column_name FROM information_schema.columns WHERE table_name = 'users'`
+        );
+        const userCols = new Set(userColsRes.rows.map((r) => r.column_name));
+        for (const col of ['role', 'is_suspended', 'last_login_at']) {
+          assert.ok(userCols.has(col), `Missing users column ${col}`);
         }
 
         const colRes = await client.query<{ column_name: string }>(
@@ -72,8 +89,8 @@ describe('EmbeddedPostgresManager', () => {
         );
 
         await client.query(
-          `INSERT INTO "users" ("id", "email", "password_hash", "name", "updated_at")
-           VALUES ('user-test-1', 'owner@example.com', 'hash', 'Owner', now())`
+          `INSERT INTO "users" ("id", "email", "password_hash", "name", "role", "is_suspended", "updated_at")
+           VALUES ('user-test-1', 'owner@example.com', 'hash', 'Owner', 'ADMIN', false, now())`
         );
       } finally {
         await client.end();

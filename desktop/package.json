@@ -1,6 +1,6 @@
 {
   "name": "bizinvoice-desktop",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "BizInvoice Desktop Wrapper (Windows, Linux, macOS) for the local-first web application",
   "author": "BizInvoice Team <support@bizinvoice.local>",
   "homepage": "https://bizinvoice.local",
