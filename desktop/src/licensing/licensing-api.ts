@@ -62,7 +62,7 @@ export class LicensingApiClient {
     } = {}
   ): Promise<T> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 12_000);
+    const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 55_000);
 
     try {
       const headers: Record<string, string> = {

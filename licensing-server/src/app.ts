@@ -8,6 +8,19 @@ import { errorHandler } from './middleware/errorHandler';
 import { ApiError } from './utils/ApiError';
 import apiRouter from './routes';
 
+export function parseAllowedOrigins(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+}
+
+export function isCorsOriginAllowed(requestOrigin: string | undefined, allowedOrigins: string[]): boolean {
+  if (!requestOrigin) return true;
+  const normalized = requestOrigin.trim().replace(/\/+$/, '');
+  return allowedOrigins.includes('*') || allowedOrigins.includes(normalized);
+}
+
 export function createApp() {
   const app = express();
 
@@ -21,13 +34,13 @@ export function createApp() {
     })
   );
 
-  const allowedOrigins = env.CORS_ORIGIN.split(',')
-    .map((o) => o.trim())
-    .filter(Boolean);
+  const allowedOrigins = parseAllowedOrigins(env.CORS_ORIGIN);
 
   app.use(
     cors({
-      origin: allowedOrigins,
+      origin: (requestOrigin, callback) => {
+        callback(null, isCorsOriginAllowed(requestOrigin, allowedOrigins));
+      },
       credentials: true,
     })
   );

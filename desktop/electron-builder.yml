@@ -49,6 +49,9 @@ win:
   target:
     - nsis
     - portable
+    - zip
+portable:
+  artifactName: BizInvoice-${version}-win-${arch}-portable.${ext}
 nsis:
   oneClick: false
   perMachine: false

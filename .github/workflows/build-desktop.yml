@@ -6,6 +6,9 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: write
+
 jobs:
   verify-licensing-server:
     runs-on: ubuntu-latest
@@ -19,6 +22,7 @@ jobs:
           npm --prefix licensing-server run build
           npm --prefix licensing-server test
           npm --prefix backend ci
+          npm --prefix backend run db:generate
           npm --prefix backend run build
           npm --prefix backend test
           npm --prefix admin-portal ci
@@ -64,8 +68,8 @@ jobs:
 
       - name: Build & sign desktop installers (${{ matrix.os }})
         env:
-          # Hosted licensing server API URL (e.g. https://bizinvoice-licensing-server.onrender.com/api)
-          BIZINVOICE_LICENSING_API_URL: ${{ secrets.BIZINVOICE_LICENSING_API_URL }}
+          # Hosted licensing server API URL
+          BIZINVOICE_LICENSING_API_URL: ${{ secrets.BIZINVOICE_LICENSING_API_URL || 'https://bizinvoice-licensing-server.onrender.com/api' }}
           # Embed only PUBLIC Ed25519 verification keys in desktop releases
           BIZINVOICE_LICENSE_PUBLIC_KEYS_JSON: ${{ secrets.BIZINVOICE_LICENSE_PUBLIC_KEYS_JSON }}
           # Windows Authenticode or macOS Developer ID certificate (base64 p12/pfx) & password
@@ -88,3 +92,22 @@ jobs:
             desktop/release/*.dmg
             desktop/release/*.zip
             desktop/release/SHA256SUMS.txt
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts/**/*.AppImage
+            artifacts/**/*.deb
+            artifacts/**/*.exe
+            artifacts/**/*.dmg
+            artifacts/**/*.zip

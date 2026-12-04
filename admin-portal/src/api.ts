@@ -5,7 +5,7 @@ const BASE_URL = import.meta.env.VITE_LICENSING_API_URL || 'http://127.0.0.1:606
 export const licensingAdminClient = axios.create({
   baseURL: BASE_URL,
   headers: { 'Content-Type': 'application/json' },
-  timeout: 15_000,
+  timeout: 55_000,
 });
 
 licensingAdminClient.interceptors.request.use((config) => {
