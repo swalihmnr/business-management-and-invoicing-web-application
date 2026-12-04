@@ -1,3 +1,4 @@
+
 node_modules/
 dist/
 dist-test/
@@ -11,3 +12,11 @@ prisma/*.db
 prisma/*.db-journal
 desktop/pg-bin/
 desktop/.pg-cache/
+
+# Electron build artifacts
+desktop/release/
+desktop/dist/
+desktop/out/
+
+# Other generated files
+**/node_modules/
