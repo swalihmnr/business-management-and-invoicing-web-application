@@ -137,6 +137,9 @@ function buildPgEnv(pgRoot: string): NodeJS.ProcessEnv {
   } else if (process.platform === 'darwin') {
     const libDir = path.join(pgRoot, 'lib');
     env['DYLD_LIBRARY_PATH'] = [libDir, process.env['DYLD_LIBRARY_PATH']].filter(Boolean).join(':');
+  } else if (process.platform === 'win32') {
+    const binDir = path.join(pgRoot, 'bin');
+    env['PATH'] = [binDir, process.env['PATH']].filter(Boolean).join(';');
   }
   return env;
 }

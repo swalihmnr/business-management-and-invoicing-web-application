@@ -194,6 +194,118 @@ async function verifyOtpCode(input: {
   };
 }
 
+async function issueAndSendOtp(input: {
+  email: string;
+  recipientName: string;
+  purpose: 'register' | 'password_reset';
+  customerId?: mongoose.Types.ObjectId;
+  auditAction: string;
+  dispatcher: PasswordResetOtpDispatcher;
+  ipAddress?: string;
+  correlationId?: string;
+}): Promise<{
+  email: string;
+  expiresAt: string;
+  resendAvailableAt: string;
+  serverNow: string;
+  alreadyActive: boolean;
+  deliveryMode: 'smtp' | 'dev_preview';
+  devOtp?: string;
+}> {
+  const now = new Date();
+  const activeOtp = await PasswordResetOtp.findOne({
+    email: input.email,
+    purpose: input.purpose === 'register' ? 'register' : { $ne: 'register' },
+    consumedAt: null,
+    expiresAt: { $gt: now },
+  }).sort({ createdAt: -1 });
+
+  if (activeOtp && activeOtp.resendAvailableAt > now) {
+    return {
+      email: input.email,
+      expiresAt: activeOtp.expiresAt.toISOString(),
+      resendAvailableAt: activeOtp.resendAvailableAt.toISOString(),
+      serverNow: now.toISOString(),
+      alreadyActive: true,
+      deliveryMode: 'dev_preview',
+    };
+  }
+
+  await PasswordResetOtp.updateMany(
+    {
+      email: input.email,
+      purpose: input.purpose === 'register' ? 'register' : { $ne: 'register' },
+      consumedAt: null,
+    },
+    { $set: { consumedAt: now } }
+  );
+
+  const otp = String(crypto.randomInt(100000, 1000000));
+  const expiresAt = new Date(now.getTime() + PASSWORD_RESET_OTP_TTL_MS);
+  const resendAvailableAt = new Date(now.getTime() + PASSWORD_RESET_RESEND_COOLDOWN_MS);
+
+  const createdOtp = await PasswordResetOtp.create({
+    ...(input.customerId ? { customerId: input.customerId } : {}),
+    email: input.email,
+    purpose: input.purpose,
+    otpHash: sha256Hex(otp),
+    attempts: 0,
+    maxAttempts: 5,
+    expiresAt,
+    resendAvailableAt,
+  });
+
+  let delivery: { delivered: boolean; mode: 'smtp' | 'dev_preview' };
+  try {
+    delivery = await input.dispatcher({
+      to: input.email,
+      recipientName: input.recipientName,
+      otp,
+      expiresMinutes: 5,
+    });
+  } catch (err) {
+    // Mark undelivered OTP consumed immediately so user can retry without phantom 60s lock
+    createdOtp.consumedAt = new Date();
+    await createdOtp.save().catch(() => {});
+    logger.error(
+      {
+        err: err instanceof Error ? err.message : String(err),
+        email: input.email,
+        purpose: input.purpose,
+        correlationId: input.correlationId,
+      },
+      'OTP email delivery failed'
+    );
+    throw new ApiError(
+      502,
+      'Unable to deliver verification email right now. Please try again shortly.',
+      'EMAIL_DELIVERY_FAILED'
+    );
+  }
+
+  await AuditLog.create({
+    ...(input.customerId ? { customerId: input.customerId } : {}),
+    action: input.auditAction,
+    entityType: 'Customer',
+    entityId: input.customerId ? String(input.customerId) : input.email,
+    metadata: { deliveryMode: delivery.mode },
+    correlationId: input.correlationId,
+    ipAddress: input.ipAddress,
+  });
+
+  return {
+    email: input.email,
+    expiresAt: expiresAt.toISOString(),
+    resendAvailableAt: resendAvailableAt.toISOString(),
+    serverNow: now.toISOString(),
+    alreadyActive: false,
+    deliveryMode: delivery.mode,
+    ...(delivery.mode === 'dev_preview' && process.env['NODE_ENV'] === 'development'
+      ? { devOtp: otp }
+      : {}),
+  };
+}
+
 export async function requestRegistrationOtp(input: {
   email: string;
   name?: string;
@@ -219,71 +331,15 @@ export async function requestRegistrationOtp(input: {
     }
   }
 
-  const now = new Date();
-  const activeOtp = await PasswordResetOtp.findOne({
+  return issueAndSendOtp({
     email: normalizedEmail,
-    purpose: 'register',
-    consumedAt: null,
-    expiresAt: { $gt: now },
-  }).sort({ createdAt: -1 });
-
-  if (activeOtp && activeOtp.resendAvailableAt > now) {
-    return {
-      email: normalizedEmail,
-      expiresAt: activeOtp.expiresAt.toISOString(),
-      resendAvailableAt: activeOtp.resendAvailableAt.toISOString(),
-      serverNow: now.toISOString(),
-      alreadyActive: true,
-      deliveryMode: 'dev_preview',
-    };
-  }
-
-  await PasswordResetOtp.updateMany(
-    { email: normalizedEmail, purpose: 'register', consumedAt: null },
-    { $set: { consumedAt: now } }
-  );
-
-  const otp = String(crypto.randomInt(100000, 1000000));
-  const expiresAt = new Date(now.getTime() + PASSWORD_RESET_OTP_TTL_MS);
-  const resendAvailableAt = new Date(now.getTime() + PASSWORD_RESET_RESEND_COOLDOWN_MS);
-
-  await PasswordResetOtp.create({
-    email: normalizedEmail,
-    purpose: 'register',
-    otpHash: sha256Hex(otp),
-    attempts: 0,
-    maxAttempts: 5,
-    expiresAt,
-    resendAvailableAt,
-  });
-
-  const delivery = await registrationOtpDispatcher({
-    to: normalizedEmail,
     recipientName: input.name?.trim() || 'there',
-    otp,
-    expiresMinutes: 5,
-  });
-
-  await AuditLog.create({
-    action: 'REGISTRATION_OTP_REQUESTED',
-    entityType: 'Customer',
-    entityId: normalizedEmail,
-    metadata: { deliveryMode: delivery.mode },
-    correlationId: input.correlationId,
+    purpose: 'register',
+    auditAction: 'REGISTRATION_OTP_REQUESTED',
+    dispatcher: registrationOtpDispatcher,
     ipAddress: input.ipAddress,
+    correlationId: input.correlationId,
   });
-
-  return {
-    email: normalizedEmail,
-    expiresAt: expiresAt.toISOString(),
-    resendAvailableAt: resendAvailableAt.toISOString(),
-    serverNow: now.toISOString(),
-    alreadyActive: false,
-    deliveryMode: delivery.mode,
-    ...(delivery.mode === 'dev_preview' && process.env['NODE_ENV'] === 'development'
-      ? { devOtp: otp }
-      : {}),
-  };
 }
 
 export async function verifyRegistrationOtp(input: {
@@ -680,74 +736,16 @@ export async function requestPasswordResetOtp(input: {
     throw ApiError.forbidden('Account is suspended or disabled', 'ACCOUNT_DISABLED');
   }
 
-  const now = new Date();
-  const activeOtp = await PasswordResetOtp.findOne({
+  return issueAndSendOtp({
     email: normalizedEmail,
-    purpose: { $ne: 'register' },
-    consumedAt: null,
-    expiresAt: { $gt: now },
-  }).sort({ createdAt: -1 });
-
-  // Prevent restarting the session timer if cooldown has not elapsed yet
-  if (activeOtp && activeOtp.resendAvailableAt > now) {
-    return {
-      email: normalizedEmail,
-      expiresAt: activeOtp.expiresAt.toISOString(),
-      resendAvailableAt: activeOtp.resendAvailableAt.toISOString(),
-      serverNow: now.toISOString(),
-      alreadyActive: true,
-      deliveryMode: 'dev_preview',
-    };
-  }
-
-  await PasswordResetOtp.updateMany(
-    { email: normalizedEmail, purpose: { $ne: 'register' }, consumedAt: null },
-    { $set: { consumedAt: now } }
-  );
-
-  const otp = String(crypto.randomInt(100000, 1000000));
-  const expiresAt = new Date(now.getTime() + PASSWORD_RESET_OTP_TTL_MS);
-  const resendAvailableAt = new Date(now.getTime() + PASSWORD_RESET_RESEND_COOLDOWN_MS);
-
-  await PasswordResetOtp.create({
-    customerId: customer._id,
-    email: normalizedEmail,
-    purpose: 'password_reset',
-    otpHash: sha256Hex(otp),
-    attempts: 0,
-    maxAttempts: 5,
-    expiresAt,
-    resendAvailableAt,
-  });
-
-  const delivery = await passwordResetOtpDispatcher({
-    to: customer.email,
     recipientName: customer.name,
-    otp,
-    expiresMinutes: 5,
-  });
-
-  await AuditLog.create({
+    purpose: 'password_reset',
     customerId: customer._id,
-    action: 'PASSWORD_RESET_OTP_REQUESTED',
-    entityType: 'Customer',
-    entityId: String(customer._id),
-    metadata: { deliveryMode: delivery.mode },
-    correlationId: input.correlationId,
+    auditAction: 'PASSWORD_RESET_OTP_REQUESTED',
+    dispatcher: passwordResetOtpDispatcher,
     ipAddress: input.ipAddress,
+    correlationId: input.correlationId,
   });
-
-  return {
-    email: normalizedEmail,
-    expiresAt: expiresAt.toISOString(),
-    resendAvailableAt: resendAvailableAt.toISOString(),
-    serverNow: now.toISOString(),
-    alreadyActive: false,
-    deliveryMode: delivery.mode,
-    ...(delivery.mode === 'dev_preview' && process.env['NODE_ENV'] === 'development'
-      ? { devOtp: otp }
-      : {}),
-  };
 }
 
 export async function verifyPasswordResetOtp(input: {

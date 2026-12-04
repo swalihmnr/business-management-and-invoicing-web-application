@@ -39,6 +39,10 @@ const envSchema = z.object({
   SMTP_USER: z.string().default('swalimohd048@gmail.com'),
   SMTP_PASS: z.string().optional().default(''),
   SMTP_FROM: z.string().optional(),
+  EMAIL_WEBHOOK_URL: z.string().optional().default(''),
+  EMAIL_WEBHOOK_SECRET: z.string().optional().default(''),
+  BREVO_API_KEY: z.string().optional().default(''),
+  RESEND_API_KEY: z.string().optional().default(''),
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
 });
 

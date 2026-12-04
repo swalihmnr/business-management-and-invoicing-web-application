@@ -122,6 +122,58 @@ function makeBinsExecutable(binDir) {
   }
 }
 
+const VC_REDIST_URL = 'https://aka.ms/vs/17/release/vc_redist.x64.exe';
+const VC_RUNTIME_DLLS = ['vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll'];
+
+async function ensureWindowsVcRuntime(binDir) {
+  const missing = VC_RUNTIME_DLLS.filter((dll) => !fs.existsSync(path.join(binDir, dll)));
+  if (missing.length === 0) return;
+
+  if (process.platform === 'win32') {
+    const sys32 = path.join(process.env['SystemRoot'] || 'C:\\Windows', 'System32');
+    for (const dll of missing) {
+      const src = path.join(sys32, dll);
+      if (fs.existsSync(src)) {
+        fs.copyFileSync(src, path.join(binDir, dll));
+      }
+    }
+    return;
+  }
+
+  try {
+    execFileSync('cabextract', ['--version'], { stdio: 'ignore' });
+  } catch {
+    console.warn('[prepare-postgres] cabextract unavailable; skipping VC runtime bundling for win-x64.');
+    return;
+  }
+
+  fs.mkdirSync(cacheDir, { recursive: true });
+  const redistExe = path.join(cacheDir, 'vc_redist.x64.exe');
+  if (!fs.existsSync(redistExe)) {
+    console.log('[prepare-postgres] Downloading Microsoft VC++ x64 runtime DLLs...');
+    await downloadFile(VC_REDIST_URL, redistExe);
+  }
+
+  const stage = path.join(cacheDir, 'extract-vc');
+  fs.rmSync(stage, { recursive: true, force: true });
+  fs.mkdirSync(stage, { recursive: true });
+  try {
+    execFileSync('cabextract', ['-F', 'a12', '-d', stage, redistExe], { stdio: 'ignore' });
+    const cabPath = path.join(stage, 'a12');
+    if (fs.existsSync(cabPath)) {
+      execFileSync('cabextract', ['-d', stage, cabPath], { stdio: 'ignore' });
+      for (const dll of missing) {
+        const extracted = path.join(stage, `${dll}_amd64`);
+        if (fs.existsSync(extracted)) {
+          fs.copyFileSync(extracted, path.join(binDir, dll));
+        }
+      }
+    }
+  } finally {
+    fs.rmSync(stage, { recursive: true, force: true });
+  }
+}
+
 async function prepareTarget(target) {
   const pkg = TARGET_PACKAGES[target];
   if (!pkg) {
@@ -140,6 +192,9 @@ async function prepareTarget(target) {
     // Re-verify symlinks and permissions cleanly
     hydrateSymlinks(targetDir, path.join(targetDir, 'pg-symlinks.json'));
     makeBinsExecutable(path.join(targetDir, 'bin'));
+    if (target === 'win-x64') {
+      await ensureWindowsVcRuntime(path.join(targetDir, 'bin'));
+    }
     console.log(`[prepare-postgres] ${target} (${PG_VERSION}) already ready.`);
     return;
   }
@@ -184,6 +239,9 @@ async function prepareTarget(target) {
 
   hydrateSymlinks(targetDir, path.join(targetDir, 'pg-symlinks.json'));
   makeBinsExecutable(path.join(targetDir, 'bin'));
+  if (target === 'win-x64') {
+    await ensureWindowsVcRuntime(path.join(targetDir, 'bin'));
+  }
 
   if (!fs.existsSync(expectedBin)) {
     throw new Error(`Expected PostgreSQL binary not found at ${expectedBin}`);
