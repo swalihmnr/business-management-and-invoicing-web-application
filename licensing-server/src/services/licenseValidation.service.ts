@@ -54,7 +54,19 @@ export async function validateLicenseOnline(input: ValidateLicenseInput) {
 
   const customer = await Customer.findById(customerObjectId);
   if (!customer || customer.accountStatus === 'suspended' || customer.accountStatus === 'deleted') {
-    throw ApiError.forbidden('Account is suspended or disabled', 'ACCOUNT_DISABLED');
+    const suspensionMessage =
+      customer?.suspensionReason?.trim() ||
+      (customer?.accountStatus === 'deleted'
+        ? 'Your account has been removed by the administrator.'
+        : 'Your account has been suspended by the administrator.');
+    return {
+      valid: false,
+      licenseStatus: 'revoked' as const,
+      subscriptionStatus: 'revoked' as const,
+      deviceStatus: 'revoked' as const,
+      reason: suspensionMessage,
+      serverTime: now.toISOString(),
+    };
   }
 
   const device = await Device.findOne({
@@ -72,7 +84,10 @@ export async function validateLicenseOnline(input: ValidateLicenseInput) {
       licenseStatus: 'revoked' as const,
       subscriptionStatus: 'unknown' as const,
       deviceStatus: device.status,
-      reason: `Device status is ${device.status}`,
+      reason:
+        device.status === 'revoked'
+          ? device.revocationReason || 'This device has been revoked by the administrator.'
+          : `Device status is ${device.status}`,
       serverTime: now.toISOString(),
     };
   }
@@ -178,7 +193,10 @@ export async function refreshSignedLicense(input: {
 
   const customer = await Customer.findById(customerObjectId);
   if (!customer || customer.accountStatus === 'suspended' || customer.accountStatus === 'deleted') {
-    throw ApiError.forbidden('Account is suspended or disabled', 'ACCOUNT_DISABLED');
+    throw ApiError.forbidden(
+      customer?.suspensionReason?.trim() || 'Your account has been suspended by the administrator.',
+      'ACCOUNT_DISABLED'
+    );
   }
 
   const device = await Device.findOne({
@@ -189,7 +207,12 @@ export async function refreshSignedLicense(input: {
     throw ApiError.notFound('Device not found', 'DEVICE_NOT_FOUND');
   }
   if (device.status !== 'active') {
-    throw ApiError.forbidden(`Device is ${device.status} and cannot refresh license`, 'DEVICE_INACTIVE');
+    throw ApiError.forbidden(
+      device.status === 'revoked'
+        ? device.revocationReason || 'This device has been revoked by the administrator.'
+        : `Device is ${device.status} and cannot refresh license`,
+      'DEVICE_INACTIVE'
+    );
   }
 
   await consumeAndVerifyDeviceProof({

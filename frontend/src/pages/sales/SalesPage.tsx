@@ -717,8 +717,8 @@ export const SalesPage: React.FC = () => {
                           onClick={(e) => {
                             e.stopPropagation();
                             setSelectedInvoiceId(inv.id);
+                            setAutoPrintPreview(false);
                             setPreviewInvoice(inv);
-                            setAutoPrintPreview(true);
                           }}
                           title="Print or view invoice document"
                           style={{

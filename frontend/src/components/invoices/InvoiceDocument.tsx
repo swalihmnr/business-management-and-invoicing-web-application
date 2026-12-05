@@ -10,6 +10,7 @@ import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { useInvoiceThemeStore } from '../../store/invoiceTheme.store';
 import { useInvoiceSettingsStore } from '../../store/invoiceSettings.store';
+import { printInvoiceElement } from '../../utils/print';
 
 interface InvoiceDocumentProps {
   invoice: InvoiceRecord;
@@ -29,51 +30,7 @@ export const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
   const showTaxCol = themeConfig.showTaxDetails && (fieldSettings.taxPercent.print || fieldSettings.taxAmount.print);
 
   const handlePrint = () => {
-    const el = document.getElementById('printable-invoice');
-    if (!el) { window.print(); return; }
-
-    // Collect all <style> and <link rel="stylesheet"> from the current page
-    const styleSheets = Array.from(document.styleSheets)
-      .map(ss => {
-        try {
-          return Array.from(ss.cssRules).map(r => r.cssText).join('\n');
-        } catch { return ''; }
-      })
-      .join('\n');
-
-    const printWindow = window.open('', '_blank', 'width=900,height=700');
-    if (!printWindow) { window.print(); return; }
-
-    printWindow.document.write(`<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8"/>
-  <title>Invoice ${invoice.invoiceNumber}</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 10mm 12mm;
-      background: #ffffff;
-      color: #111827;
-      font-family: system-ui, -apple-system, sans-serif;
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
-    }
-    @page { size: A4 portrait; margin: 10mm 12mm; }
-    ${styleSheets}
-  </style>
-</head>
-<body>
-${el.outerHTML}
-</body>
-</html>`);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => {
-      printWindow.print();
-      printWindow.close();
-    }, 600);
+    printInvoiceElement(invoice.invoiceNumber);
   };
 
   const isPaid = invoice.status === 'PAID';

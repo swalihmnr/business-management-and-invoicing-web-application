@@ -52,6 +52,7 @@ function createControlledMockServer() {
 
   let serverTimeMs = Date.UTC(2026, 11, 1, 10, 0, 0);
   let revokedMode = false;
+  let suspendedReason: string | null = null;
   let serverDown = false;
   let licenseCounter = 1;
 
@@ -122,6 +123,17 @@ function createControlledMockServer() {
       });
     }
     if (req.url === '/api/licensing/validate') {
+      if (suspendedReason) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            success: false,
+            code: 'ACCOUNT_DISABLED',
+            message: suspendedReason,
+          })
+        );
+        return;
+      }
       if (revokedMode) {
         return send(200, {
           valid: false,
@@ -178,6 +190,9 @@ function createControlledMockServer() {
     },
     setRevokedMode: (val: boolean) => {
       revokedMode = val;
+    },
+    setSuspendedReason: (reason: string | null) => {
+      suspendedReason = reason;
     },
     setServerDown: (val: boolean) => {
       serverDown = val;
@@ -343,6 +358,49 @@ describe('Phase 6 — Offline Licensing, Clock Guard, Outage Resilience & Revoca
       const restored = await restartMgr.initialize();
       assert.equal(restored.licenseStatus, 'revoked');
       assert.equal(restored.entitlements.canCreateInvoices, false);
+    } finally {
+      await new Promise<void>((r) => mock.server.close(() => r()));
+    }
+  });
+
+  it('revokes cached desktop license immediately on 403 ACCOUNT_DISABLED heartbeat sync and preserves admin reason', async () => {
+    const tmp = tmpDir();
+    const backend = makeMockBackend();
+    const platformMgr = createPlatformManager({
+      platform: 'linux',
+      arch: 'x64',
+      userDataDir: tmp,
+      getSafeStorageBackend: () => backend,
+    });
+
+    const mock = createControlledMockServer();
+    await new Promise<void>((r) => mock.server.listen(0, '127.0.0.1', r));
+    const port = (mock.server.address() as any).port;
+
+    let clockMs = Date.UTC(2026, 11, 1, 10, 0, 0);
+
+    try {
+      const mgr = new DesktopLicenseManager(platformMgr, '1.0.0', `http://127.0.0.1:${port}/api`, {
+        getNow: () => new Date(clockMs),
+      });
+      await mgr.initialize();
+      await mgr.loginAccount({ email: 'alice@test.com', password: 'Password123!' });
+      const active = await mgr.activateTrial();
+      assert.equal(active.licenseStatus, 'active');
+
+      // Advance only 65 seconds (well under 24h) and suspend account on server with reason
+      clockMs += 65_000;
+      mock.setSuspendedReason('Subscription unpaid - please contact billing support');
+
+      const blocked = await mgr.syncIfDue();
+      assert.equal(blocked.licenseStatus, 'revoked');
+      assert.equal(blocked.entitlements.canCreateInvoices, false);
+      assert.equal(blocked.error, 'Subscription unpaid - please contact billing support');
+
+      const markerPath = path.join(platformMgr.paths.licenseDir, 'revocation-state.json');
+      assert.equal(fs.existsSync(markerPath), true);
+      const marker = JSON.parse(fs.readFileSync(markerPath, 'utf8'));
+      assert.equal(marker.reason, 'Subscription unpaid - please contact billing support');
     } finally {
       await new Promise<void>((r) => mock.server.close(() => r()));
     }

@@ -4,6 +4,7 @@ import { Customer } from '../models/Customer';
 import { Device } from '../models/Device';
 import { License } from '../models/License';
 import { LicensingSettings } from '../models/LicensingSettings';
+import { PasswordResetOtp } from '../models/PasswordResetOtp';
 import { Payment } from '../models/Payment';
 import { Plan } from '../models/Plan';
 import { RefreshSession } from '../models/RefreshSession';
@@ -130,6 +131,13 @@ export async function updateCustomerAccountStatusAdmin(input: {
   if (!customer) throw ApiError.notFound('Customer not found');
 
   customer.accountStatus = input.accountStatus;
+  if (input.accountStatus === 'suspended') {
+    customer.suspensionReason = input.reason.trim();
+    customer.suspendedAt = new Date();
+  } else {
+    customer.suspensionReason = undefined;
+    customer.suspendedAt = undefined;
+  }
   await customer.save();
 
   if (input.accountStatus === 'suspended') {
@@ -932,5 +940,51 @@ export async function verifyCustomerAdmin(input: {
   });
 
   return customer;
+}
+
+export async function deleteCustomerAdmin(input: {
+  administratorId: string;
+  customerId: string;
+  reason?: string;
+  correlationId?: string;
+  ipAddress?: string;
+}) {
+  if (input.administratorId === input.customerId) {
+    throw ApiError.badRequest('Administrators cannot delete their own account');
+  }
+
+  const customer = await Customer.findById(input.customerId);
+  if (!customer) throw ApiError.notFound('Customer not found');
+  if (customer.role === 'super_admin' || customer.role === 'admin') {
+    throw ApiError.badRequest('Administrator accounts cannot be deleted from this endpoint');
+  }
+
+  const cid = customer._id;
+  const email = customer.email;
+
+  await Promise.all([
+    RefreshSession.deleteMany({ customerId: cid }),
+    PasswordResetOtp.deleteMany({ $or: [{ customerId: cid }, { email }] }),
+    License.deleteMany({ customerId: cid }),
+    Device.deleteMany({ customerId: cid }),
+    Trial.deleteMany({ customerId: cid }),
+    Subscription.deleteMany({ customerId: cid }),
+    Payment.deleteMany({ customerId: cid }),
+  ]);
+
+  await Customer.deleteOne({ _id: cid });
+
+  await AuditLog.create({
+    administratorId: new mongoose.Types.ObjectId(input.administratorId),
+    action: 'ADMIN_CUSTOMER_DELETED',
+    entityType: 'Customer',
+    entityId: String(cid),
+    reason: input.reason?.trim() || 'Customer account permanently deleted by administrator',
+    metadata: { deletedEmail: email, deletedName: customer.name },
+    correlationId: input.correlationId,
+    ipAddress: input.ipAddress,
+  });
+
+  return { deletedCustomerId: String(cid), deletedEmail: email };
 }
 

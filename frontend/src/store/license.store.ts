@@ -44,7 +44,7 @@ interface LicenseStoreState {
   syncNow: () => Promise<void>;
   activateTrial: (deviceLabel?: string) => Promise<void>;
   refreshLicense: () => Promise<void>;
-  loginLicensing: (email: string, password: string) => Promise<void>;
+  loginLicensing: (email: string, password: string) => Promise<{ customer?: any; accessToken?: string }>;
   requestRegistrationOtp: (name: string, email: string) => Promise<{
     email: string;
     expiresAt: string;
@@ -369,7 +369,7 @@ export const useLicenseStore = create<LicenseStoreState>((set, get) => ({
       if (!res.ok) throw new Error(res.error?.message || 'Sign in failed');
       await get().syncNow().catch(() => {});
       await Promise.all([get().loadLicenseStatus(), get().loadPlans()]).catch(() => {});
-      return;
+      return res.data ?? {};
     }
     try {
       const data = await webLicensingFetch('/auth/login', {
@@ -379,6 +379,10 @@ export const useLicenseStore = create<LicenseStoreState>((set, get) => ({
       sessionStorage.setItem(WEB_LIC_TOKEN_KEY, data.data.accessToken);
       set({ loading: false });
       await Promise.all([get().loadLicenseStatus(), get().loadPlans()]);
+      return {
+        customer: data?.data?.customer,
+        accessToken: data?.data?.accessToken,
+      };
     } catch (err: any) {
       set({ loading: false });
       throw err;

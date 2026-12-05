@@ -21,6 +21,7 @@ router.patch(
   validate(schemas.updateCustomerStatusSchema),
   asyncHandler(ctrl.updateCustomerStatusController)
 );
+router.delete('/customers/:id', asyncHandler(ctrl.deleteCustomerController));
 router.post(
   '/customers/:id/approve-plan',
   validate(schemas.grantCustomerPlanSchema),

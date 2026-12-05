@@ -17,12 +17,15 @@ import {
   Trial,
 } from '../src/models';
 import {
+  deleteCustomerAdmin,
   extendTrialAdmin,
   getAdminOverview,
   setDeviceStatusAdmin,
   updateCustomerAccountStatusAdmin,
   updatePlanAdmin,
 } from '../src/services/admin.service';
+import { validateLicenseOnline } from '../src/services/licenseValidation.service';
+import { PasswordResetOtp } from '../src/models/PasswordResetOtp';
 import { signAccessToken } from '../src/utils/tokens';
 
 describe('Phase 9 — Admin RBAC, Lifecycle Controls & Audit Logging', () => {
@@ -164,13 +167,17 @@ describe('Phase 9 — Admin RBAC, Lifecycle Controls & Audit Logging', () => {
     };
 
     try {
-      // 1. Suspend customer -> revokes active refresh sessions
+      // 1. Suspend customer -> revokes active refresh sessions and saves suspension reason
       let revokedSessions = false;
-      (Customer as any).findById = async () => ({
+      const suspendedCustomer: any = {
         _id: custId,
+        email: 'cust@example.com',
+        name: 'Customer',
+        role: 'customer',
         accountStatus: 'active',
         save: async () => {},
-      });
+      };
+      (Customer as any).findById = async () => suspendedCustomer;
       (RefreshSession as any).updateMany = async () => {
         revokedSessions = true;
         return { modifiedCount: 2 };
@@ -182,6 +189,18 @@ describe('Phase 9 — Admin RBAC, Lifecycle Controls & Audit Logging', () => {
         reason: 'Abuse review',
       });
       assert.equal(revokedSessions, true);
+      assert.equal(suspendedCustomer.suspensionReason, 'Abuse review');
+      assert.ok(suspendedCustomer.suspendedAt instanceof Date);
+
+      const validationRes = await validateLicenseOnline({
+        customerId: custId.toString(),
+        deviceId: 'dev-1',
+        challengeId: 'ch-1',
+        signatureBase64: 'sig',
+      });
+      assert.equal(validationRes.valid, false);
+      assert.equal(validationRes.licenseStatus, 'revoked');
+      assert.equal(validationRes.reason, 'Abuse review');
 
       // 2. Plan feature update increments version
       const planDoc: any = {
@@ -248,6 +267,26 @@ describe('Phase 9 — Admin RBAC, Lifecycle Controls & Audit Logging', () => {
           'ADMIN_DEVICE_REVOKED',
         ]
       );
+
+      // 5. Delete customer permanently purges customer & linked docs so email can re-register
+      const deletedTargets: string[] = [];
+      (RefreshSession as any).deleteMany = async () => { deletedTargets.push('sessions'); return {}; };
+      (PasswordResetOtp as any).deleteMany = async () => { deletedTargets.push('otps'); return {}; };
+      (License as any).deleteMany = async () => { deletedTargets.push('licenses'); return {}; };
+      (Device as any).deleteMany = async () => { deletedTargets.push('devices'); return {}; };
+      (Trial as any).deleteMany = async () => { deletedTargets.push('trials'); return {}; };
+      (Subscription as any).deleteMany = async () => { deletedTargets.push('subs'); return {}; };
+      (Payment as any).deleteMany = async () => { deletedTargets.push('payments'); return {}; };
+      (Customer as any).deleteOne = async () => { deletedTargets.push('customer'); return { deletedCount: 1 }; };
+      const delRes = await deleteCustomerAdmin({
+        administratorId: adminId,
+        customerId: custId.toString(),
+        reason: 'User requested purge',
+      });
+      assert.equal(delRes.deletedEmail, 'cust@example.com');
+      assert.ok(deletedTargets.includes('customer'));
+      assert.ok(deletedTargets.includes('otps'));
+      assert.equal(recordedLogs[4].action, 'ADMIN_CUSTOMER_DELETED');
     } finally {
       (Customer as any).findById = origCustFindById;
       (RefreshSession as any).updateMany = origSessUpdateMany;

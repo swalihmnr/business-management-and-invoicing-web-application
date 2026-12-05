@@ -18,7 +18,8 @@ const REFRESH_TOKEN_KEY = 'bizinvoice.licensing.refresh_token';
 const SYNC_STATE_KEY = 'bizinvoice.licensing.sync_state_v1';
 
 export const ONLINE_REVALIDATION_INTERVAL_MS = 24 * 60 * 60 * 1000;
-export const BACKGROUND_TICK_INTERVAL_MS = 15 * 60 * 1000;
+export const BACKGROUND_TICK_INTERVAL_MS = 60 * 1000;
+export const ONLINE_HEARTBEAT_INTERVAL_MS = 60 * 1000;
 const OFFLINE_LEASE_REFRESH_THRESHOLD_MS = 5 * 24 * 60 * 60 * 1000;
 
 export type SubscriptionStatusView =
@@ -100,11 +101,13 @@ export class DesktopLicenseManager {
   private readonly clockGuard: ClockRollbackGuard;
   private readonly cachedLicensePath: string;
   private readonly cachedKeysPath: string;
+  private readonly revocationMarkerPath: string;
   private readonly getNow: () => Date;
 
   private cachedEnvelope: SignedLicenseEnvelope | null = null;
   private cachedRuntimePublicKeys: Record<string, string> = {};
   private networkStatus: NetworkStatusView = 'offline';
+  private lastHeartbeatAtMs = 0;
   private syncTimer: NodeJS.Timeout | null = null;
   private syncInFlight: Promise<DesktopLicenseStatus> | null = null;
   private refreshInFlight: Promise<string> | null = null;
@@ -139,6 +142,7 @@ export class DesktopLicenseManager {
     );
     this.cachedLicensePath = path.join(platformManager.paths.licenseDir, 'license.signed.json');
     this.cachedKeysPath = path.join(platformManager.paths.licenseDir, 'public-keys.cache.json');
+    this.revocationMarkerPath = path.join(platformManager.paths.licenseDir, 'revocation-state.json');
   }
 
   setStatusListener(listener: (status: DesktopLicenseStatus) => void): void {
@@ -229,6 +233,7 @@ export class DesktopLicenseManager {
 
   private saveCachedLicense(envelope: SignedLicenseEnvelope): void {
     this.cachedEnvelope = envelope;
+    this.clearRevocationMarker();
     const tmp = `${this.cachedLicensePath}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(envelope, null, 2), { mode: 0o600 });
     fs.renameSync(tmp, this.cachedLicensePath);
@@ -241,10 +246,49 @@ export class DesktopLicenseManager {
     }
   }
 
+  private writeRevocationMarker(reason: string): void {
+    try {
+      const tmp = `${this.revocationMarkerPath}.tmp`;
+      fs.writeFileSync(
+        tmp,
+        JSON.stringify({ reason, revokedAt: this.getNow().toISOString() }, null, 2),
+        { mode: 0o600 }
+      );
+      fs.renameSync(tmp, this.revocationMarkerPath);
+    } catch {
+      // ignore disk errors for secondary revocation marker
+    }
+  }
+
+  private clearRevocationMarker(): void {
+    if (fs.existsSync(this.revocationMarkerPath)) {
+      fs.unlinkSync(this.revocationMarkerPath);
+    }
+  }
+
+  private async markRevokedAndNotify(reason: string, deviceStatus: DeviceStatusView = 'revoked'): Promise<DesktopLicenseStatus> {
+    const revokedId = this.cachedEnvelope?.payload?.licenseId;
+    if (revokedId && !this.syncState.revokedLicenseIds.includes(revokedId)) {
+      this.syncState.revokedLicenseIds.push(revokedId);
+    }
+    this.syncState.deviceStatus = deviceStatus;
+    this.syncState.subscriptionStatus = deviceStatus === 'deactivated' ? 'expired' : 'revoked';
+    this.syncState.revocationReason = reason;
+    this.removeCachedLicenseFile();
+    this.writeRevocationMarker(reason);
+    await this.saveSyncState();
+
+    const status = await this.getStatus();
+    this.onStatusChanged?.(status);
+    return status;
+  }
+
   private resetSessionStateForAccount(targetCustomerId?: string): void {
     const cachedCustomerId = this.cachedEnvelope?.payload?.customerId;
     if (!targetCustomerId || !cachedCustomerId || cachedCustomerId !== targetCustomerId) {
       this.removeCachedLicenseFile();
+      this.clearRevocationMarker();
+      this.lastHeartbeatAtMs = 0;
       this.syncState.lastValidatedAt = null;
       this.syncState.subscriptionStatus = 'unlicensed';
       this.syncState.deviceStatus = 'unregistered';
@@ -424,7 +468,8 @@ export class DesktopLicenseManager {
         secureStorage: storageInfo,
         entitlements: evaluateEntitlements(null, 'LICENSE_REVOKED'),
         authenticated,
-        error: this.syncState.revocationReason || 'License or device has been revoked',
+        licensingAccount,
+        error: this.syncState.revocationReason || 'Your account or license has been suspended or revoked',
       };
     }
 
@@ -582,12 +627,15 @@ export class DesktopLicenseManager {
     return err instanceof Error;
   }
 
-  async syncIfDue(): Promise<DesktopLicenseStatus> {
+  async syncIfDue(maxHeartbeatAgeMs: number = ONLINE_HEARTBEAT_INTERVAL_MS): Promise<DesktopLicenseStatus> {
     const current = await this.getStatus();
     if (!current.authenticated) {
       return current;
     }
-    if (this.cachedEnvelope && !current.revalidationDue && current.licenseStatus === 'active') {
+    const nowMs = this.getNow().getTime();
+    const heartbeatDue =
+      this.lastHeartbeatAtMs === 0 || Math.abs(nowMs - this.lastHeartbeatAtMs) >= maxHeartbeatAgeMs;
+    if (this.cachedEnvelope && !current.revalidationDue && current.licenseStatus === 'active' && !heartbeatDue) {
       return current;
     }
     return this.syncWithServer(false);
@@ -680,6 +728,7 @@ export class DesktopLicenseManager {
         }
 
         this.networkStatus = 'online';
+        this.lastHeartbeatAtMs = this.getNow().getTime();
         if (validation.serverTime) {
           await this.clockGuard.recordServerValidation(validation.serverTime);
         }
@@ -692,24 +741,25 @@ export class DesktopLicenseManager {
           validation.deviceStatus === 'revoked' ||
           validation.deviceStatus === 'deactivated'
         ) {
-          const revokedId = this.cachedEnvelope?.payload?.licenseId;
-          if (revokedId && !this.syncState.revokedLicenseIds.includes(revokedId)) {
-            this.syncState.revokedLicenseIds.push(revokedId);
-          }
-          this.syncState.subscriptionStatus =
-            validation.licenseStatus === 'revoked' ? 'revoked' : 'expired';
-          this.syncState.revocationReason = validation.reason || 'License or device revoked';
-          this.removeCachedLicenseFile();
-          await this.saveSyncState();
-
-          const status = await this.getStatus();
-          this.onStatusChanged?.(status);
-          return status;
+          const reason =
+            validation.reason?.trim() ||
+            (validation.deviceStatus === 'deactivated'
+              ? 'This device was deactivated.'
+              : 'Your account or license has been suspended or revoked by the administrator.');
+          return this.markRevokedAndNotify(
+            reason,
+            (validation.deviceStatus as DeviceStatusView) || 'revoked'
+          );
         }
 
         const prevSubStatus = this.syncState.subscriptionStatus;
         this.syncState.subscriptionStatus =
           (validation.subscriptionStatus as SubscriptionStatusView) || 'active';
+        if (validation.valid) {
+          this.syncState.revocationReason = undefined;
+          this.syncState.revokedLicenseIds = [];
+          this.clearRevocationMarker();
+        }
 
         if (!validation.valid) {
           if (validation.licenseStatus === 'not_found') {
@@ -766,6 +816,17 @@ export class DesktopLicenseManager {
         this.onStatusChanged?.(updatedStatus);
         return updatedStatus;
       } catch (err) {
+        if (
+          err instanceof LicensingApiError &&
+          (err.code === 'ACCOUNT_DISABLED' || err.code === 'DEVICE_INACTIVE' || err.statusCode === 403)
+        ) {
+          this.networkStatus = 'online';
+          this.lastHeartbeatAtMs = this.getNow().getTime();
+          return this.markRevokedAndNotify(
+            err.message || 'Your account or device has been suspended by the administrator.',
+            err.code === 'DEVICE_INACTIVE' ? 'revoked' : this.syncState.deviceStatus
+          );
+        }
         if (this.isNetworkFailure(err)) {
           this.networkStatus =
             err instanceof LicensingApiError ? 'server_unreachable' : 'offline';
@@ -860,7 +921,7 @@ export class DesktopLicenseManager {
     await this.saveAuthTokens(res.accessToken, res.refreshToken);
     await this.saveSyncState();
     await this.syncWithServer(true).catch(() => {});
-    return res.customer;
+    return { customer: res.customer, accessToken: res.accessToken };
   }
 
   async verifyEmail(input: { email: string; token: string }) {

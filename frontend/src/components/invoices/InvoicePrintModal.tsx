@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import type { InvoiceRecord } from '../../store/invoice.store';
 import { InvoiceDocument } from './InvoiceDocument';
+import { printInvoiceElement } from '../../utils/print';
 import { X, Printer } from 'lucide-react';
 
 interface InvoicePrintModalProps {
@@ -9,46 +10,6 @@ interface InvoicePrintModalProps {
   invoice: InvoiceRecord | null;
   autoPrint?: boolean;
   onRecordPayment?: () => void;
-}
-
-/** Opens a clean blank window containing only the invoice and prints it */
-function printInvoiceElement(invoiceNumber: string) {
-  const el = document.getElementById('printable-invoice');
-  if (!el) return;
-
-  const styleSheets = Array.from(document.styleSheets)
-    .map(ss => {
-      try { return Array.from(ss.cssRules).map(r => r.cssText).join('\n'); }
-      catch { return ''; }
-    })
-    .join('\n');
-
-  const win = window.open('', '_blank', 'width=900,height=700');
-  if (!win) { alert('Allow popups for this site to print'); return; }
-
-  win.document.write(`<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8"/>
-  <title>Invoice ${invoiceNumber}</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; padding: 10mm 12mm;
-      background: #ffffff; color: #111827;
-      font-family: system-ui, -apple-system, sans-serif;
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
-    }
-    @page { size: A4 portrait; margin: 10mm 12mm; }
-    ${styleSheets}
-  </style>
-</head>
-<body>${el.outerHTML}</body>
-</html>`);
-  win.document.close();
-  win.focus();
-  setTimeout(() => { win.print(); win.close(); }, 600);
 }
 
 export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({

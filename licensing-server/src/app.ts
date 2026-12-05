@@ -24,7 +24,7 @@ export function isCorsOriginAllowed(requestOrigin: string | undefined, allowedOr
 export function createApp() {
   const app = express();
 
-  app.set('trust proxy', env.TRUST_PROXY);
+  app.set('trust proxy', env.TRUST_PROXY ? 1 : false);
   app.disable('x-powered-by');
 
   app.use(correlationIdMiddleware);

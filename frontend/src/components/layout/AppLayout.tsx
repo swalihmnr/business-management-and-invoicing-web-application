@@ -13,7 +13,7 @@ import { useInvoiceThemeStore } from '../../store/invoiceTheme.store';
 import {
   FileText, PlusCircle, Users, Package, Grid,
   ShoppingCart, Coins, BarChart2, ShieldCheck, HardDrive, CreditCard,
-  Sun, Moon, LogOut, Palette, Printer, Keyboard, Info, ArrowRightLeft
+  Sun, Moon, LogOut, Palette, Printer, Keyboard, Info, ArrowRightLeft, RefreshCw, AlertTriangle
 } from 'lucide-react';
 import { InvoiceThemeModal } from '../invoices/InvoiceThemeModal';
 import { HelpModal } from './HelpModal';
@@ -29,7 +29,7 @@ export const AppLayout: React.FC = () => {
   const fetchFieldSettings = useInvoiceSettingsStore((s) => s.fetchSettings);
   const { theme, toggleTheme } = useThemeStore();
   const { showConfirm } = useNotificationStore();
-  const { status: licenseStatus, loadLicenseStatus } = useLicenseStore();
+  const { status: licenseStatus, loadLicenseStatus, syncNow, logoutLicensing } = useLicenseStore();
   const companyName = useInvoiceThemeStore((s) => s.themeConfig.companyName);
   const navigate = useNavigate();
   const location = useLocation();
@@ -187,13 +187,14 @@ export const AppLayout: React.FC = () => {
         fontFamily: 'var(--font-sans)',
       }}
     >
-      {/* ── 1. Reference Crimson Title Bar ────────────────────────────── */}
+      {/* ── 1. Top Title Bar ────────────────────────────── */}
       <div
         className="app-titlebar"
         style={{
           height: '28px',
-          background: '#a81c1c',
-          color: '#ffffff',
+          background: '#1e293b',
+          borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+          color: '#f8fafc',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -201,62 +202,82 @@ export const AppLayout: React.FC = () => {
           fontSize: '0.75rem',
           fontWeight: 600,
           userSelect: 'none',
-          boxShadow: '0 1px 3px rgba(0, 0, 0, 0.2)',
+          boxShadow: '0 1px 3px rgba(0, 0, 0, 0.16)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
-          <FileText size={14} color="#ffffff" />
+          <FileText size={14} color="#94a3b8" />
           <span style={{ fontWeight: 700, letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>{companyName || 'BizInvoice'}</span>
-          <span className="app-titlebar-sub" style={{ opacity: 0.75, fontSize: '0.7rem', whiteSpace: 'nowrap' }}>• Invoicing & Accounting</span>
+          <span className="app-titlebar-sub" style={{ opacity: 0.72, fontSize: '0.7rem', whiteSpace: 'nowrap' }}>• Invoicing & Accounting</span>
         </div>
         <div className="app-titlebar-right" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '0.72rem' }}>
-          <span className="app-titlebar-fy" style={{ opacity: 0.9, whiteSpace: 'nowrap' }}>Financial Year: <strong>2026-2027</strong></span>
-          <span className="app-titlebar-fy" style={{ opacity: 0.4 }}>|</span>
-          <button
-            type="button"
-            onClick={() => navigate('/subscription')}
-            className="app-titlebar-trial"
-            style={{
-              background:
-                licenseStatus?.licenseStatus === 'active'
-                  ? 'rgba(34, 197, 94, 0.22)'
-                  : 'rgba(234, 179, 8, 0.22)',
-              border:
-                licenseStatus?.licenseStatus === 'active'
-                  ? '1px solid rgba(134, 239, 172, 0.55)'
-                  : '1px solid rgba(253, 224, 71, 0.55)',
-              color: licenseStatus?.licenseStatus === 'active' ? '#dcfce7' : '#fef08a',
-              padding: '2px 8px',
-              borderRadius: '3px',
-              fontSize: '0.7rem',
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px',
-              whiteSpace: 'nowrap',
-              cursor: 'pointer',
-            }}
-          >
-            <span
-              style={{
-                width: '6px',
-                height: '6px',
-                borderRadius: '50%',
-                background: licenseStatus?.licenseStatus === 'active' ? '#4ade80' : '#facc15',
-              }}
-            />
-            {licenseStatus?.licenseStatus === 'active'
-              ? licenseStatus.subscriptionStatus === 'trialing'
-                ? `Free Trial • ${licenseStatus.remainingDays}d left`
-                : `${licenseStatus.plan?.name || 'Licensed'}`
-              : licenseStatus?.licenseStatus === 'expired'
-              ? 'Subscription Expired • Read-Only'
-              : licenseStatus?.licenseStatus === 'offline_lease_expired'
-              ? 'Offline Lease Expired • Sync Needed'
-              : licenseStatus?.licenseStatus === 'revoked'
-              ? 'License Revoked'
-              : '[Activate Trial / License]'}
-          </button>
+          <span className="app-titlebar-fy" style={{ opacity: 0.85, whiteSpace: 'nowrap' }}>Financial Year: <strong>2026-2027</strong></span>
+          <span className="app-titlebar-fy" style={{ opacity: 0.35 }}>|</span>
+          {(() => {
+            const isActivePaid =
+              licenseStatus?.licenseStatus === 'active' &&
+              licenseStatus.subscriptionStatus !== 'trialing';
+            const isTrial =
+              licenseStatus?.licenseStatus === 'active' &&
+              licenseStatus.subscriptionStatus === 'trialing';
+            const isDanger =
+              licenseStatus?.licenseStatus === 'revoked' ||
+              licenseStatus?.licenseStatus === 'expired' ||
+              licenseStatus?.licenseStatus === 'offline_lease_expired';
+            return (
+              <button
+                type="button"
+                onClick={() => navigate('/subscription')}
+                className="app-titlebar-trial"
+                style={{
+                  background: isActivePaid
+                    ? 'rgba(16, 185, 129, 0.16)'
+                    : isDanger
+                    ? 'rgba(239, 68, 68, 0.22)'
+                    : 'rgba(245, 158, 11, 0.2)',
+                  border: isActivePaid
+                    ? '1px solid rgba(52, 211, 153, 0.45)'
+                    : isDanger
+                    ? '1px solid rgba(248, 113, 113, 0.55)'
+                    : '1px solid rgba(251, 191, 36, 0.55)',
+                  color: isActivePaid ? '#a7f3d0' : isDanger ? '#fecaca' : '#fde68a',
+                  padding: '2px 8px',
+                  borderRadius: '3px',
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer',
+                }}
+              >
+                {isTrial || isDanger ? (
+                  <AlertTriangle size={11} />
+                ) : (
+                  <span
+                    style={{
+                      width: '6px',
+                      height: '6px',
+                      borderRadius: '50%',
+                      background: isActivePaid ? '#34d399' : '#fbbf24',
+                    }}
+                  />
+                )}
+                {licenseStatus?.licenseStatus === 'active'
+                  ? licenseStatus.subscriptionStatus === 'trialing'
+                    ? `Free Trial Warning • ${licenseStatus.remainingDays}d left`
+                    : `${licenseStatus.plan?.name || 'Licensed'}`
+                  : licenseStatus?.licenseStatus === 'expired'
+                  ? 'Subscription Expired • Read-Only'
+                  : licenseStatus?.licenseStatus === 'offline_lease_expired'
+                  ? 'Offline Lease Expired • Sync Needed'
+                  : licenseStatus?.licenseStatus === 'revoked'
+                  ? 'Account Suspended / Revoked'
+                  : 'Trial Warning • Activate License'}
+              </button>
+            );
+          })()}
         </div>
       </div>
 
@@ -840,6 +861,134 @@ export const AppLayout: React.FC = () => {
         type={helpModalType || 'shortcuts'}
         onClose={() => setHelpModalType(null)}
       />
+
+      {/* Full-Screen Account Suspension / License Revocation Blocker (Desktop Mode) */}
+      {isDesktop() && licenseStatus?.licenseStatus === 'revoked' && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 2000,
+            background: 'rgba(15, 23, 42, 0.92)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1.5rem',
+          }}
+        >
+          <div
+            style={{
+              maxWidth: '480px',
+              width: '100%',
+              background: 'var(--bg-card)',
+              border: '1px solid var(--danger)',
+              borderRadius: '12px',
+              padding: '1.75rem',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.85rem' }}>
+              <div
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: '50%',
+                  background: 'var(--danger-bg)',
+                  color: 'var(--danger)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <ShieldCheck size={20} />
+              </div>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: 'var(--danger)' }}>
+                  Account Suspended / Access Revoked
+                </h2>
+                <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                  {licenseStatus.licensingAccount?.email || user?.email || 'Licensed Desktop Device'}
+                </p>
+              </div>
+            </div>
+
+            <div
+              style={{
+                padding: '0.85rem 1rem',
+                borderRadius: '8px',
+                background: 'var(--danger-bg)',
+                border: '1px solid rgba(239, 68, 68, 0.35)',
+                fontSize: '0.88rem',
+                lineHeight: 1.5,
+                marginBottom: '1.1rem',
+              }}
+            >
+              <strong style={{ display: 'block', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '4px', opacity: 0.85 }}>
+                Message from Administrator:
+              </strong>
+              <span>
+                {licenseStatus.error || 'Your account or device license was suspended or revoked by the administrator.'}
+              </span>
+            </div>
+
+            <p style={{ margin: '0 0 1.25rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+              Desktop access is locked until your account is restored or a valid license is activated.
+            </p>
+
+            <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={async () => {
+                  await logoutLicensing().catch(() => {});
+                  await logout();
+                  navigate('/login');
+                }}
+                style={{
+                  padding: '0.55rem 1rem',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border-medium)',
+                  background: 'var(--bg-surface)',
+                  color: 'var(--text-primary)',
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <LogOut size={14} />
+                Sign Out
+              </button>
+              <button
+                type="button"
+                onClick={() => void syncNow()}
+                style={{
+                  padding: '0.55rem 1rem',
+                  borderRadius: '8px',
+                  border: 'none',
+                  background: 'var(--primary-500)',
+                  color: '#fff',
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <RefreshCw size={14} />
+                Retry Sync
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

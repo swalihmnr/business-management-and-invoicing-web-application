@@ -346,7 +346,16 @@ export const RegisterPage: React.FC = () => {
                     fontSize: '0.84rem',
                   }}
                 >
-                  {error}
+                  <div>{error}</div>
+                  {error.toLowerCase().includes('already exists') && (
+                    <div style={{ marginTop: '0.4rem', fontSize: '0.8rem' }}>
+                      This email already has a licensing account.{' '}
+                      <Link to="/login" style={{ color: '#93c5fd', fontWeight: 600, textDecoration: 'underline' }}>
+                        Sign in instead
+                      </Link>
+                      {' '}or ask an administrator to remove the previous account if you want to re-register fresh.
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -557,7 +566,16 @@ export const RegisterPage: React.FC = () => {
                     fontSize: '0.84rem',
                   }}
                 >
-                  {error}
+                  <div>{error}</div>
+                  {error.toLowerCase().includes('already exists') && (
+                    <div style={{ marginTop: '0.4rem', fontSize: '0.8rem' }}>
+                      This email already has a licensing account.{' '}
+                      <Link to="/login" style={{ color: '#93c5fd', fontWeight: 600, textDecoration: 'underline' }}>
+                        Sign in instead
+                      </Link>
+                      {' '}or ask an administrator to remove the previous account if you want to re-register fresh.
+                    </div>
+                  )}
                 </div>
               )}
 

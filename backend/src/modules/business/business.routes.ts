@@ -181,7 +181,7 @@ router.get('/dashboard', asyncHandler(async (req, res) => {
     prisma.product.count({ where: { businessId, deletedAt: null, isActive: true } }),
     prisma.$queryRaw<[{ count: bigint }]>`
       SELECT COUNT(*) FROM products
-      WHERE business_id = ${businessId}::uuid
+      WHERE business_id = ${businessId}
       AND deleted_at IS NULL
       AND is_active = true
       AND stock_quantity <= low_stock_threshold

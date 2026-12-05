@@ -68,6 +68,7 @@ export interface SanitizedCustomer {
   email: string;
   emailVerified: boolean;
   accountStatus: string;
+  suspensionReason?: string;
   role: string;
   lastLoginAt?: Date;
   createdAt: Date;
@@ -80,6 +81,7 @@ export function sanitizeCustomer(customer: ICustomer): SanitizedCustomer {
     email: customer.email,
     emailVerified: customer.emailVerified,
     accountStatus: customer.accountStatus,
+    suspensionReason: customer.suspensionReason,
     role: customer.role,
     lastLoginAt: customer.lastLoginAt,
     createdAt: customer.createdAt,
@@ -322,9 +324,12 @@ export async function requestRegistrationOtp(input: {
 }> {
   const normalizedEmail = input.email.trim().toLowerCase();
   const existing = await Customer.findOne({ email: normalizedEmail });
-  if (existing) {
-    if (existing.accountStatus === 'suspended' || existing.accountStatus === 'deleted') {
-      throw ApiError.forbidden('Account is suspended or disabled', 'ACCOUNT_DISABLED');
+  if (existing && existing.accountStatus !== 'deleted') {
+    if (existing.accountStatus === 'suspended') {
+      throw ApiError.forbidden(
+        existing.suspensionReason?.trim() || 'Account is suspended or disabled',
+        'ACCOUNT_DISABLED'
+      );
     }
     if (existing.emailVerified) {
       throw ApiError.conflict('An account with this email already exists', 'EMAIL_EXISTS');
@@ -378,7 +383,11 @@ export async function registerCustomer(input: {
 }): Promise<{ customer: SanitizedCustomer; tokens: AuthTokens }> {
   const normalizedEmail = input.email.trim().toLowerCase();
   const existing = await Customer.findOne({ email: normalizedEmail });
-  if (existing && (existing.emailVerified || existing.accountStatus !== 'pending_verification')) {
+  if (
+    existing &&
+    existing.accountStatus !== 'deleted' &&
+    (existing.emailVerified || existing.accountStatus !== 'pending_verification')
+  ) {
     throw ApiError.conflict('An account with this email already exists', 'EMAIL_EXISTS');
   }
 
@@ -443,6 +452,8 @@ export async function registerCustomer(input: {
     existing.passwordHash = passwordHash;
     existing.emailVerified = true;
     existing.accountStatus = 'active';
+    existing.suspensionReason = undefined;
+    existing.suspendedAt = undefined;
     existing.emailVerificationTokenHash = undefined;
     existing.emailVerificationExpiresAt = undefined;
     await existing.save();
@@ -518,7 +529,10 @@ export async function loginCustomer(input: {
   }
 
   if (customer.accountStatus === 'suspended' || customer.accountStatus === 'deleted') {
-    throw ApiError.forbidden('Account is suspended or disabled', 'ACCOUNT_DISABLED');
+    throw ApiError.forbidden(
+      customer.suspensionReason?.trim() || 'Account is suspended or disabled',
+      'ACCOUNT_DISABLED'
+    );
   }
 
   customer.lastLoginAt = new Date();
@@ -633,7 +647,10 @@ export async function verifyCustomerEmail(input: {
     throw ApiError.badRequest('Invalid verification token or email', undefined, 'INVALID_VERIFICATION');
   }
   if (customer.accountStatus === 'suspended' || customer.accountStatus === 'deleted') {
-    throw ApiError.forbidden('Account is suspended or disabled', 'ACCOUNT_DISABLED');
+    throw ApiError.forbidden(
+      customer.suspensionReason?.trim() || 'Account is suspended or disabled',
+      'ACCOUNT_DISABLED'
+    );
   }
   if (customer.emailVerified) {
     return sanitizeCustomer(customer);
@@ -733,7 +750,10 @@ export async function requestPasswordResetOtp(input: {
     throw ApiError.notFound('No licensing account found with this email address');
   }
   if (customer.accountStatus === 'suspended' || customer.accountStatus === 'deleted') {
-    throw ApiError.forbidden('Account is suspended or disabled', 'ACCOUNT_DISABLED');
+    throw ApiError.forbidden(
+      customer.suspensionReason?.trim() || 'Account is suspended or disabled',
+      'ACCOUNT_DISABLED'
+    );
   }
 
   return issueAndSendOtp({
@@ -814,7 +834,10 @@ export async function resetPasswordWithOtp(input: {
     throw ApiError.notFound('Account not found');
   }
   if (customer.accountStatus === 'suspended' || customer.accountStatus === 'deleted') {
-    throw ApiError.forbidden('Account is suspended or disabled', 'ACCOUNT_DISABLED');
+    throw ApiError.forbidden(
+      customer.suspensionReason?.trim() || 'Account is suspended or disabled',
+      'ACCOUNT_DISABLED'
+    );
   }
 
   customer.passwordHash = await bcrypt.hash(input.newPassword, 12);

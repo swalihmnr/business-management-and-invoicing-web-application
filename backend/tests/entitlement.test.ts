@@ -120,9 +120,20 @@ describe('Phase 7 — Local Backend Ed25519 & Atomic Invoice Limit Enforcement',
     assert.equal(tamperedEnt.enforced, true);
     assert.equal(tamperedEnt.valid, false);
     assert.equal(tamperedEnt.features.maxInvoices, 0);
+
+    // Revocation marker -> blocks access immediately and surfaces admin reason
+    writeSignedLicenseFixture(dir, { maxInvoices: 100, tamper: false });
+    fs.writeFileSync(
+      path.join(dir, 'revocation-state.json'),
+      JSON.stringify({ reason: 'Account suspended due to overdue invoice' })
+    );
+    const revokedEnt = evaluateLocalLicenseEntitlement();
+    assert.equal(revokedEnt.enforced, true);
+    assert.equal(revokedEnt.valid, false);
+    assert.equal(revokedEnt.reason, 'Account suspended due to overdue invoice');
   });
 
-  it('enforces invoice limits atomically inside transaction via Business row lock', async () => {
+  it('enforces invoice limits atomically inside transaction via Business row lock without uuid cast', async () => {
     const dir = makeTmpDir();
     writeSignedLicenseFixture(dir, { maxInvoices: 2 });
     process.env['BIZINVOICE_LICENSE_ENFORCEMENT'] = 'true';
@@ -130,8 +141,10 @@ describe('Phase 7 — Local Backend Ed25519 & Atomic Invoice Limit Enforcement',
 
     let count = 1;
     let lockAcquired = false;
+    let rawSqlQuery = '';
     const txStub: any = {
-      $executeRaw: async () => {
+      $executeRaw: async (strings: TemplateStringsArray) => {
+        rawSqlQuery = strings.join('?');
         lockAcquired = true;
         return 1;
       },
@@ -143,6 +156,7 @@ describe('Phase 7 — Local Backend Ed25519 & Atomic Invoice Limit Enforcement',
     // Count 1 < 2 -> allowed
     await enforceInvoiceCreationInTransaction('00000000-0000-0000-0000-000000000001', txStub);
     assert.equal(lockAcquired, true);
+    assert.equal(rawSqlQuery.includes('::uuid'), false);
 
     // Count 2 >= 2 -> rejected with 403
     count = 2;

@@ -79,6 +79,20 @@ export function App() {
   const [grantDays, setGrantDays] = useState(30);
   const [grantReason, setGrantReason] = useState('Approved by Super Admin');
 
+  const [actionModal, setActionModal] = useState<{
+    title: string;
+    subtitle?: string;
+    reasonLabel: string;
+    reasonPlaceholder: string;
+    reasonValue: string;
+    confirmLabel: string;
+    variant: 'primary' | 'danger' | 'neutral';
+    numberInput?: { label: string; value: number; min: number; max: number };
+    requireReason?: boolean;
+    onConfirm: (reason: string, numberValue?: number) => Promise<void>;
+  } | null>(null);
+  const [actionSubmitting, setActionSubmitting] = useState(false);
+
   const loadData = useCallback(async (silent = false) => {
     if (!adminUser) return;
     if (!silent) setLoading(true);
@@ -453,8 +467,39 @@ export function App() {
     { id: 'audit', label: 'Audit Logs', Icon: Activity },
   ];
 
-  const promptReason = (defaultReason: string) =>
-    window.prompt('Audit reason (required):', defaultReason)?.trim();
+  const openActionModal = (cfg: {
+    title: string;
+    subtitle?: string;
+    reasonLabel?: string;
+    reasonPlaceholder?: string;
+    defaultReason: string;
+    confirmLabel: string;
+    variant?: 'primary' | 'danger' | 'neutral';
+    numberInput?: { label: string; value: number; min: number; max: number };
+    requireReason?: boolean;
+    onConfirm: (reason: string, numberValue?: number) => Promise<void>;
+  }) => {
+    setActionModal({
+      title: cfg.title,
+      subtitle: cfg.subtitle,
+      reasonLabel: cfg.reasonLabel || 'Message / Audit Reason',
+      reasonPlaceholder: cfg.reasonPlaceholder || 'Enter a clear message or audit reason...',
+      reasonValue: cfg.defaultReason,
+      confirmLabel: cfg.confirmLabel,
+      variant: cfg.variant || 'primary',
+      numberInput: cfg.numberInput,
+      requireReason: cfg.requireReason ?? true,
+      onConfirm: cfg.onConfirm,
+    });
+  };
+
+  const runAdminAction = async (fn: () => Promise<void>, fallbackErr = 'Action failed') => {
+    try {
+      await fn();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || fallbackErr);
+    }
+  };
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -584,13 +629,21 @@ export function App() {
               {settings && (
                 <button
                   className={`btn ${settings.razorpayEnabled ? 'btn-danger' : 'btn-primary'}`}
-                  onClick={async () => {
+                  onClick={() => {
                     const next = !settings.razorpayEnabled;
-                    const reason = promptReason(next ? 'Activate Razorpay online payments' : 'Deactivate Razorpay (use admin approval mode)');
-                    if (!reason) return;
-                    await licensingAdminClient.patch('/admin/settings', { razorpayEnabled: next, reason });
-                    toast.success(`Razorpay is now ${next ? 'ACTIVE' : 'INACTIVE'}`);
-                    loadData();
+                    openActionModal({
+                      title: next ? 'Activate Razorpay Online Payments' : 'Deactivate Razorpay Checkout',
+                      defaultReason: next
+                        ? 'Activate Razorpay online payments'
+                        : 'Deactivate Razorpay (use admin approval mode)',
+                      confirmLabel: next ? 'Activate Razorpay' : 'Deactivate Razorpay',
+                      variant: next ? 'primary' : 'danger',
+                      onConfirm: async (reason) => {
+                        await licensingAdminClient.patch('/admin/settings', { razorpayEnabled: next, reason });
+                        toast.success(`Razorpay is now ${next ? 'ACTIVE' : 'INACTIVE'}`);
+                        await loadData();
+                      },
+                    });
                   }}
                 >
                   {settings.razorpayEnabled ? 'Deactivate Razorpay' : 'Activate Razorpay'}
@@ -634,18 +687,27 @@ export function App() {
                     <td>{c.name}</td>
                     <td>{c.email}</td>
                     <td>{c.emailVerified ? 'Yes' : 'No'}</td>
-                    <td>{c.accountStatus}</td>
+                    <td>
+                      <div>{c.accountStatus}</div>
+                      {c.accountStatus === 'suspended' && c.suspensionReason && (
+                        <div style={{ fontSize: '0.72rem', color: '#fca5a5', maxWidth: 220, marginTop: 2 }}>
+                          Reason: {c.suspensionReason}
+                        </div>
+                      )}
+                    </td>
                     <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       {(!c.emailVerified || c.accountStatus === 'pending_verification') && (
                         <button
                           className="btn"
-                          onClick={async () => {
-                            await licensingAdminClient.post(`/admin/customers/${c._id}/verify`, {
-                              reason: 'Verified by Super Admin',
-                            });
-                            toast.success(`Verified ${c.email}`);
-                            loadData();
-                          }}
+                          onClick={() =>
+                            runAdminAction(async () => {
+                              await licensingAdminClient.post(`/admin/customers/${c._id}/verify`, {
+                                reason: 'Verified by Super Admin',
+                              });
+                              toast.success(`Verified ${c.email}`);
+                              await loadData();
+                            }, 'Failed to verify customer')
+                          }
                         >
                           Verify
                         </button>
@@ -665,17 +727,61 @@ export function App() {
                       </button>
                       <button
                         className="btn btn-danger"
-                        onClick={async () => {
+                        onClick={() => {
                           const next = c.accountStatus === 'suspended' ? 'active' : 'suspended';
-                          const reason = promptReason(`${next} account`);
-                          if (!reason) return;
-                          await licensingAdminClient.patch(`/admin/customers/${c._id}/status`, { accountStatus: next, reason });
-                          toast.success(`Customer marked ${next}`);
-                          loadData();
+                          openActionModal({
+                            title: next === 'suspended' ? `Suspend Customer (${c.email})` : `Restore Customer (${c.email})`,
+                            subtitle:
+                              next === 'suspended'
+                                ? 'This message will be shown directly inside the customer desktop app and block access.'
+                                : 'Restoring this account will allow the customer to sign in and sync their license again.',
+                            reasonLabel: next === 'suspended' ? 'Message to Customer (shown in Desktop App)' : 'Restoration Reason',
+                            reasonPlaceholder:
+                              next === 'suspended'
+                                ? 'e.g. Payment overdue — please contact billing support to restore access.'
+                                : 'e.g. Payment verified and account restored.',
+                            defaultReason:
+                              next === 'suspended'
+                                ? 'Account suspended by administrator — please contact support.'
+                                : 'Account restored by administrator',
+                            confirmLabel: next === 'suspended' ? 'Suspend & Send Message' : 'Restore Account',
+                            variant: next === 'suspended' ? 'danger' : 'primary',
+                            onConfirm: async (reason) => {
+                              await licensingAdminClient.patch(`/admin/customers/${c._id}/status`, { accountStatus: next, reason });
+                              toast.success(`Customer ${c.email} marked ${next}`);
+                              await loadData();
+                            },
+                          });
                         }}
                       >
                         {c.accountStatus === 'suspended' ? 'Restore' : 'Suspend'}
                       </button>
+                      {c.role !== 'admin' && c.role !== 'super_admin' && (
+                        <button
+                          className="btn btn-danger"
+                          style={{ background: '#7f1d1d', borderColor: '#b91c1c' }}
+                          onClick={() => {
+                            openActionModal({
+                              title: `Delete Customer Permanently (${c.email})`,
+                              subtitle:
+                                'Deletes customer profile, devices, licenses, trials, and subscriptions from licensing database so this email can re-register fresh.',
+                              reasonLabel: 'Deletion Audit Reason',
+                              defaultReason: 'Customer account deleted by Super Admin',
+                              confirmLabel: 'Delete Permanently',
+                              variant: 'danger',
+                              onConfirm: async (reason) => {
+                                await licensingAdminClient.delete(`/admin/customers/${c._id}`, {
+                                  data: { reason },
+                                });
+                                toast.success(`Deleted ${c.email} — email is now free to re-register`);
+                                await loadData();
+                              },
+                            });
+                          }}
+                        >
+                          Delete
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -750,11 +856,18 @@ export function App() {
                       <td>
                         <button
                           className="btn"
-                          onClick={async () => {
-                            const reason = promptReason('Toggle plan visibility');
-                            if (!reason) return;
-                            await licensingAdminClient.patch(`/admin/plans/${p._id}`, { isActive: !p.isActive, reason });
-                            loadData();
+                          onClick={() => {
+                            openActionModal({
+                              title: `${p.isActive ? 'Disable' : 'Enable'} Plan (${p.name})`,
+                              defaultReason: p.isActive ? 'Disable plan visibility' : 'Enable plan visibility',
+                              confirmLabel: p.isActive ? 'Disable Plan' : 'Enable Plan',
+                              variant: p.isActive ? 'danger' : 'primary',
+                              onConfirm: async (reason) => {
+                                await licensingAdminClient.patch(`/admin/plans/${p._id}`, { isActive: !p.isActive, reason });
+                                toast.success(`Plan ${p.name} ${!p.isActive ? 'enabled' : 'disabled'}`);
+                                await loadData();
+                              },
+                            });
                           }}
                         >
                           {p.isActive ? 'Disable' : 'Enable'}
@@ -775,12 +888,24 @@ export function App() {
                 <span>Default Trial Days: <strong>{settings.defaultTrialDays}</strong></span>
                 <button
                   className="btn"
-                  onClick={async () => {
-                    const days = Number(window.prompt('New default trial days (1-90):', String(settings.defaultTrialDays)));
-                    const reason = promptReason('Update default trial duration');
-                    if (!days || !reason) return;
-                    await licensingAdminClient.patch('/admin/settings', { defaultTrialDays: days, reason });
-                    loadData();
+                  onClick={() => {
+                    openActionModal({
+                      title: 'Change Default Trial Duration',
+                      numberInput: {
+                        label: 'Default Trial Days (1–90)',
+                        value: Number(settings.defaultTrialDays || 7),
+                        min: 1,
+                        max: 90,
+                      },
+                      defaultReason: 'Update default trial duration',
+                      confirmLabel: 'Save Trial Duration',
+                      onConfirm: async (reason, numberValue) => {
+                        const days = Number(numberValue);
+                        await licensingAdminClient.patch('/admin/settings', { defaultTrialDays: days, reason });
+                        toast.success(`Default trial updated to ${days} days`);
+                        await loadData();
+                      },
+                    });
                   }}
                 >
                   Change Default Trial Duration
@@ -790,13 +915,19 @@ export function App() {
                 </span>
                 <button
                   className={`btn ${settings.razorpayEnabled ? 'btn-danger' : 'btn-primary'}`}
-                  onClick={async () => {
+                  onClick={() => {
                     const next = !settings.razorpayEnabled;
-                    const reason = promptReason(next ? 'Activate Razorpay online payments' : 'Deactivate Razorpay');
-                    if (!reason) return;
-                    await licensingAdminClient.patch('/admin/settings', { razorpayEnabled: next, reason });
-                    toast.success(`Razorpay is now ${next ? 'ACTIVE' : 'INACTIVE'}`);
-                    loadData();
+                    openActionModal({
+                      title: next ? 'Activate Razorpay Online Payments' : 'Deactivate Razorpay Checkout',
+                      defaultReason: next ? 'Activate Razorpay online payments' : 'Deactivate Razorpay',
+                      confirmLabel: next ? 'Activate Razorpay' : 'Deactivate Razorpay',
+                      variant: next ? 'primary' : 'danger',
+                      onConfirm: async (reason) => {
+                        await licensingAdminClient.patch('/admin/settings', { razorpayEnabled: next, reason });
+                        toast.success(`Razorpay is now ${next ? 'ACTIVE' : 'INACTIVE'}`);
+                        await loadData();
+                      },
+                    });
                   }}
                 >
                   {settings.razorpayEnabled ? 'Deactivate Razorpay' : 'Activate Razorpay'}
@@ -816,24 +947,39 @@ export function App() {
                       <td style={{ display: 'flex', gap: 6 }}>
                         <button
                           className="btn"
-                          onClick={async () => {
-                            const reason = promptReason('Customer requested trial extension');
-                            if (!reason) return;
-                            await licensingAdminClient.patch(`/admin/trials/${t._id}/extend`, { extraDays: 7, reason });
-                            toast.success('Trial extended by 7 days');
-                            loadData();
+                          onClick={() => {
+                            openActionModal({
+                              title: `Extend Trial (${t.customerId?.email || String(t.customerId)})`,
+                              numberInput: { label: 'Extra Days', value: 7, min: 1, max: 90 },
+                              defaultReason: 'Customer requested trial extension',
+                              confirmLabel: 'Extend Trial',
+                              onConfirm: async (reason, numberValue) => {
+                                const extraDays = Number(numberValue || 7);
+                                await licensingAdminClient.patch(`/admin/trials/${t._id}/extend`, { extraDays, reason });
+                                toast.success(`Trial extended by ${extraDays} days`);
+                                await loadData();
+                              },
+                            });
                           }}
                         >
                           +7 Days
                         </button>
                         <button
                           className="btn btn-danger"
-                          onClick={async () => {
-                            const reason = promptReason('Abuse / policy violation');
-                            if (!reason) return;
-                            await licensingAdminClient.post(`/admin/trials/${t._id}/revoke`, { reason });
-                            toast.success('Trial revoked');
-                            loadData();
+                          onClick={() => {
+                            openActionModal({
+                              title: `Revoke Trial (${t.customerId?.email || String(t.customerId)})`,
+                              subtitle: 'This revokes active trial access and sends your revocation reason to the customer.',
+                              reasonLabel: 'Revocation Reason (shown to user)',
+                              defaultReason: 'Trial revoked due to policy violation',
+                              confirmLabel: 'Revoke Trial',
+                              variant: 'danger',
+                              onConfirm: async (reason) => {
+                                await licensingAdminClient.post(`/admin/trials/${t._id}/revoke`, { reason });
+                                toast.success('Trial revoked');
+                                await loadData();
+                              },
+                            });
                           }}
                         >
                           Revoke
@@ -862,22 +1008,38 @@ export function App() {
                     <td style={{ display: 'flex', gap: 6 }}>
                       <button
                         className="btn"
-                        onClick={async () => {
-                          const reason = promptReason('Admin deactivation');
-                          if (!reason) return;
-                          await licensingAdminClient.post(`/admin/devices/${d._id}/deactivate`, { reason });
-                          loadData();
+                        onClick={() => {
+                          openActionModal({
+                            title: `Deactivate Device (${d.deviceId})`,
+                            defaultReason: 'Admin deactivation',
+                            confirmLabel: 'Deactivate Device',
+                            variant: 'neutral',
+                            onConfirm: async (reason) => {
+                              await licensingAdminClient.post(`/admin/devices/${d._id}/deactivate`, { reason });
+                              toast.success('Device deactivated');
+                              await loadData();
+                            },
+                          });
                         }}
                       >
                         Deactivate
                       </button>
                       <button
                         className="btn btn-danger"
-                        onClick={async () => {
-                          const reason = promptReason('Compromised device revocation');
-                          if (!reason) return;
-                          await licensingAdminClient.post(`/admin/devices/${d._id}/revoke`, { reason });
-                          loadData();
+                        onClick={() => {
+                          openActionModal({
+                            title: `Revoke Device (${d.deviceId})`,
+                            subtitle: 'Revokes all licenses on this device and displays your reason to the user.',
+                            reasonLabel: 'Revocation Message to User',
+                            defaultReason: 'Device revoked by administrator',
+                            confirmLabel: 'Revoke Device',
+                            variant: 'danger',
+                            onConfirm: async (reason) => {
+                              await licensingAdminClient.post(`/admin/devices/${d._id}/revoke`, { reason });
+                              toast.success('Device revoked');
+                              await loadData();
+                            },
+                          });
                         }}
                       >
                         Revoke
@@ -905,23 +1067,41 @@ export function App() {
                     <td style={{ display: 'flex', gap: 6 }}>
                       <button
                         className="btn"
-                        onClick={async () => {
-                          const reason = promptReason('Renew license +30 days');
-                          if (!reason) return;
-                          await licensingAdminClient.post(`/admin/licenses/${l._id}/renew`, { extendDays: 30, reason });
-                          toast.success('Replacement signed license issued');
-                          loadData();
+                        onClick={() => {
+                          openActionModal({
+                            title: `Renew License (${l.licenseId})`,
+                            numberInput: { label: 'Extend Days', value: 30, min: 0, max: 3650 },
+                            defaultReason: 'Renew license +30 days',
+                            confirmLabel: 'Renew License',
+                            onConfirm: async (reason, numberValue) => {
+                              await licensingAdminClient.post(`/admin/licenses/${l._id}/renew`, {
+                                extendDays: Number(numberValue ?? 30),
+                                reason,
+                              });
+                              toast.success('Replacement signed license issued');
+                              await loadData();
+                            },
+                          });
                         }}
                       >
                         Renew +30d
                       </button>
                       <button
                         className="btn btn-danger"
-                        onClick={async () => {
-                          const reason = promptReason('Manual license revocation');
-                          if (!reason) return;
-                          await licensingAdminClient.post(`/admin/licenses/${l._id}/revoke`, { reason });
-                          loadData();
+                        onClick={() => {
+                          openActionModal({
+                            title: `Revoke License (${l.licenseId})`,
+                            subtitle: 'Desktop app will block access and display this reason message to the user.',
+                            reasonLabel: 'Revocation Message to User',
+                            defaultReason: 'License revoked by administrator',
+                            confirmLabel: 'Revoke License',
+                            variant: 'danger',
+                            onConfirm: async (reason) => {
+                              await licensingAdminClient.post(`/admin/licenses/${l._id}/revoke`, { reason });
+                              toast.success('License revoked');
+                              await loadData();
+                            },
+                          });
                         }}
                       >
                         Revoke
@@ -954,24 +1134,32 @@ export function App() {
                         <>
                           <button
                             className="btn btn-primary"
-                            onClick={async () => {
-                              await licensingAdminClient.post(`/admin/subscriptions/${s._id}/approve`, {
-                                reason: 'Approved by Super Admin',
-                              });
-                              toast.success('Plan approved & license issued');
-                              loadData(false);
-                            }}
+                            onClick={() =>
+                              runAdminAction(async () => {
+                                await licensingAdminClient.post(`/admin/subscriptions/${s._id}/approve`, {
+                                  reason: 'Approved by Super Admin',
+                                });
+                                toast.success('Plan approved & license issued');
+                                await loadData(false);
+                              }, 'Failed to approve subscription')
+                            }
                           >
                             Approve & Issue License
                           </button>
                           <button
                             className="btn btn-danger"
-                            onClick={async () => {
-                              await licensingAdminClient.post(`/admin/subscriptions/${s._id}/reject`, {
-                                reason: 'Declined by administrator',
+                            onClick={() => {
+                              openActionModal({
+                                title: `Reject Plan Request (${s.customerId?.email || String(s.customerId)})`,
+                                defaultReason: 'Declined by administrator',
+                                confirmLabel: 'Reject Request',
+                                variant: 'danger',
+                                onConfirm: async (reason) => {
+                                  await licensingAdminClient.post(`/admin/subscriptions/${s._id}/reject`, { reason });
+                                  toast.info('Request rejected');
+                                  await loadData(false);
+                                },
                               });
-                              toast.info('Request rejected');
-                              loadData(false);
                             }}
                           >
                             Reject
@@ -981,22 +1169,37 @@ export function App() {
                         <>
                           <button
                             className="btn"
-                            onClick={async () => {
-                              const reason = promptReason('Admin reactivated subscription');
-                              if (!reason) return;
-                              await licensingAdminClient.post(`/admin/subscriptions/${s._id}/manage`, { action: 'reactivate', reason });
-                              loadData();
+                            onClick={() => {
+                              openActionModal({
+                                title: `Reactivate Subscription (${s.customerId?.email || String(s.customerId)})`,
+                                defaultReason: 'Admin reactivated subscription',
+                                confirmLabel: 'Reactivate Subscription',
+                                onConfirm: async (reason) => {
+                                  await licensingAdminClient.post(`/admin/subscriptions/${s._id}/manage`, { action: 'reactivate', reason });
+                                  toast.success('Subscription reactivated');
+                                  await loadData();
+                                },
+                              });
                             }}
                           >
                             Reactivate
                           </button>
                           <button
                             className="btn btn-danger"
-                            onClick={async () => {
-                              const reason = promptReason('Admin suspended subscription');
-                              if (!reason) return;
-                              await licensingAdminClient.post(`/admin/subscriptions/${s._id}/manage`, { action: 'suspend', reason });
-                              loadData();
+                            onClick={() => {
+                              openActionModal({
+                                title: `Suspend Subscription (${s.customerId?.email || String(s.customerId)})`,
+                                subtitle: 'Suspends subscription entitlement and records your reason for the user.',
+                                reasonLabel: 'Suspension Message to User',
+                                defaultReason: 'Subscription suspended by administrator',
+                                confirmLabel: 'Suspend Subscription',
+                                variant: 'danger',
+                                onConfirm: async (reason) => {
+                                  await licensingAdminClient.post(`/admin/subscriptions/${s._id}/manage`, { action: 'suspend', reason });
+                                  toast.success('Subscription suspended');
+                                  await loadData();
+                                },
+                              });
                             }}
                           >
                             Suspend
@@ -1057,20 +1260,22 @@ export function App() {
             style={{ width: '100%', maxWidth: 440, display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
             onSubmit={async (e) => {
               e.preventDefault();
-              const res = await licensingAdminClient.post(`/admin/customers/${grantCustomer._id}/approve-plan`, {
-                planCode: grantPlanCode,
-                billingInterval: grantInterval,
-                durationDays: grantDays,
-                reason: grantReason,
-              });
-              const count = res.data?.data?.issuedLicensesCount ?? 0;
-              toast.success(
-                count > 0
-                  ? `Approved ${grantPlanCode} plan & issued ${count} signed device license(s)`
-                  : `Approved ${grantPlanCode} plan (0 devices registered yet — Desktop downloads on Sign In / Sync)`
-              );
-              setGrantCustomer(null);
-              loadData();
+              await runAdminAction(async () => {
+                const res = await licensingAdminClient.post(`/admin/customers/${grantCustomer._id}/approve-plan`, {
+                  planCode: grantPlanCode,
+                  billingInterval: grantInterval,
+                  durationDays: grantDays,
+                  reason: grantReason,
+                });
+                const count = res.data?.data?.issuedLicensesCount ?? 0;
+                toast.success(
+                  count > 0
+                    ? `Approved ${grantPlanCode} plan & issued ${count} signed device license(s)`
+                    : `Approved ${grantPlanCode} plan (0 devices registered yet — Desktop downloads on Sign In / Sync)`
+                );
+                setGrantCustomer(null);
+                await loadData();
+              }, 'Failed to approve plan');
             }}
           >
             <h3 style={{ margin: 0 }}>Approve Plan for {grantCustomer.email}</h3>
@@ -1116,8 +1321,134 @@ export function App() {
               style={{ padding: '0.5rem', background: 'var(--bg-app)', color: '#fff', border: '1px solid var(--border-subtle)', borderRadius: 6 }}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-              <button type="button" className="btn" onClick={() => setGrantCustomer(null)}>Cancel</button>
+              <button type="button" className="btn" onClick={() => setGrantCustomer(null)}>
+                Cancel
+              </button>
               <button type="submit" className="btn btn-primary">Approve &amp; Issue License</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {actionModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.68)',
+            display: 'grid',
+            placeItems: 'center',
+            zIndex: 60,
+            padding: '1rem',
+          }}
+        >
+          <form
+            className="card"
+            style={{ width: '100%', maxWidth: 460, display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const cleanReason = actionModal.reasonValue.trim();
+              if (actionModal.requireReason && cleanReason.length < 3) {
+                toast.error('Please enter a message/reason of at least 3 characters.');
+                return;
+              }
+              setActionSubmitting(true);
+              try {
+                await actionModal.onConfirm(cleanReason, actionModal.numberInput?.value);
+                setActionModal(null);
+              } catch (err: any) {
+                toast.error(err?.response?.data?.message || err?.message || 'Action failed');
+              } finally {
+                setActionSubmitting(false);
+              }
+            }}
+          >
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1.05rem' }}>{actionModal.title}</h3>
+              {actionModal.subtitle && (
+                <p style={{ margin: '0.35rem 0 0', fontSize: '0.82rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
+                  {actionModal.subtitle}
+                </p>
+              )}
+            </div>
+
+            {actionModal.numberInput && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                  {actionModal.numberInput.label}
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={actionModal.numberInput.min}
+                  max={actionModal.numberInput.max}
+                  value={actionModal.numberInput.value}
+                  onChange={(e) =>
+                    setActionModal((prev) =>
+                      prev && prev.numberInput
+                        ? { ...prev, numberInput: { ...prev.numberInput, value: Number(e.target.value) } }
+                        : prev
+                    )
+                  }
+                  style={{
+                    padding: '0.5rem 0.65rem',
+                    background: 'var(--bg-app)',
+                    color: '#fff',
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: 6,
+                  }}
+                />
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                {actionModal.reasonLabel}
+              </label>
+              <textarea
+                rows={3}
+                required={actionModal.requireReason}
+                minLength={actionModal.requireReason ? 3 : 0}
+                maxLength={500}
+                value={actionModal.reasonValue}
+                placeholder={actionModal.reasonPlaceholder}
+                onChange={(e) =>
+                  setActionModal((prev) => (prev ? { ...prev, reasonValue: e.target.value } : prev))
+                }
+                style={{
+                  padding: '0.55rem 0.65rem',
+                  background: 'var(--bg-app)',
+                  color: '#fff',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 6,
+                  resize: 'vertical',
+                  fontFamily: 'inherit',
+                }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button
+                type="button"
+                className="btn"
+                disabled={actionSubmitting}
+                onClick={() => setActionModal(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={actionSubmitting}
+                className={`btn ${
+                  actionModal.variant === 'danger'
+                    ? 'btn-danger'
+                    : actionModal.variant === 'primary'
+                      ? 'btn-primary'
+                      : ''
+                }`}
+              >
+                {actionSubmitting ? 'Processing...' : actionModal.confirmLabel}
+              </button>
             </div>
           </form>
         </div>

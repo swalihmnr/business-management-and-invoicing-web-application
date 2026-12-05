@@ -389,23 +389,45 @@ export const InventoryPage: React.FC = () => {
       {outOfStock.length > 0 && (
         <div
           style={{
-            padding: '1rem 1.25rem',
+            padding: '0.65rem 1rem',
             background: 'var(--danger-bg)',
             border: '1px solid var(--danger)',
-            borderRadius: 'var(--radius-lg)',
+            borderRadius: 'var(--radius-md)',
             display: 'flex',
             alignItems: 'center',
+            justifyContent: 'space-between',
             gap: '0.75rem',
+            flexWrap: 'wrap',
             color: 'var(--danger)',
-            fontSize: '0.9rem',
+            fontSize: '0.85rem',
             fontWeight: 500,
           }}
         >
-          <XCircle size={20} />
-          <div>
-            <strong>Out of Stock Alert:</strong>{' '}
-            {outOfStock.map((p) => p.name).join(', ')} — Restock immediately to avoid stockout.
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
+            <XCircle size={18} style={{ flexShrink: 0 }} />
+            <span>
+              <strong>{outOfStock.length} Out of Stock:</strong>{' '}
+              {outOfStock.slice(0, 3).map((p) => p.name).join(', ')}
+              {outOfStock.length > 3 ? ` (+${outOfStock.length - 3} more)` : ''}
+            </span>
           </div>
+          <button
+            type="button"
+            onClick={() => setFilterStatus(filterStatus === 'out' ? 'all' : 'out')}
+            style={{
+              padding: '0.3rem 0.75rem',
+              borderRadius: 'var(--radius-sm, 6px)',
+              border: '1px solid var(--danger)',
+              background: filterStatus === 'out' ? 'var(--danger)' : 'transparent',
+              color: filterStatus === 'out' ? '#fff' : 'var(--danger)',
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {filterStatus === 'out' ? 'Show All Stock' : 'View Out of Stock'}
+          </button>
         </div>
       )}
 
@@ -413,23 +435,45 @@ export const InventoryPage: React.FC = () => {
       {lowStock.length > 0 && (
         <div
           style={{
-            padding: '1rem 1.25rem',
+            padding: '0.65rem 1rem',
             background: 'var(--warning-bg)',
             border: '1px solid var(--warning)',
-            borderRadius: 'var(--radius-lg)',
+            borderRadius: 'var(--radius-md)',
             display: 'flex',
             alignItems: 'center',
+            justifyContent: 'space-between',
             gap: '0.75rem',
+            flexWrap: 'wrap',
             color: 'var(--warning)',
-            fontSize: '0.9rem',
+            fontSize: '0.85rem',
             fontWeight: 500,
           }}
         >
-          <AlertTriangle size={20} />
-          <div>
-            <strong>Low Stock Warning ({lowStock.length} items):</strong>{' '}
-            {lowStock.map((p) => `${p.name} (${p.stock} left)`).join(' · ')}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
+            <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+            <span>
+              <strong>{lowStock.length} Low Stock:</strong>{' '}
+              {lowStock.slice(0, 3).map((p) => `${p.name} (${p.stock})`).join(' · ')}
+              {lowStock.length > 3 ? ` (+${lowStock.length - 3} more)` : ''}
+            </span>
           </div>
+          <button
+            type="button"
+            onClick={() => setFilterStatus(filterStatus === 'low' ? 'all' : 'low')}
+            style={{
+              padding: '0.3rem 0.75rem',
+              borderRadius: 'var(--radius-sm, 6px)',
+              border: '1px solid var(--warning)',
+              background: filterStatus === 'low' ? 'var(--warning)' : 'transparent',
+              color: filterStatus === 'low' ? '#111827' : 'var(--warning)',
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {filterStatus === 'low' ? 'Show All Stock' : 'View Low Stock'}
+          </button>
         </div>
       )}
 

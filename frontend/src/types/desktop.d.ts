@@ -103,7 +103,9 @@ declare global {
         otp?: string;
         verificationToken?: string;
       }) => Promise<DesktopIpcResult<{ customer?: unknown; accessToken?: string }>>;
-      login: (payload: { email: string; password: string }) => Promise<DesktopIpcResult<unknown>>;
+      login: (payload: { email: string; password: string }) => Promise<
+        DesktopIpcResult<{ customer?: { email?: string; emailVerified?: boolean }; accessToken?: string }>
+      >;
       verifyEmail: (payload: { email: string; token: string }) => Promise<DesktopIpcResult<unknown>>;
       forgotPassword: (payload: { email: string }) => Promise<
         DesktopIpcResult<{

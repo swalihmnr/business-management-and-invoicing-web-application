@@ -363,7 +363,7 @@ export async function verifyRegistrationProof(input: {
   if (input.licensingAccessToken) {
     const baseUrl = env.LICENSING_API_URL.replace(/\/+$/, '');
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
+    const timer = setTimeout(() => controller.abort(), 30_000);
     try {
       const res = await fetch(`${baseUrl}/customers/me`, {
         method: 'GET',
@@ -375,10 +375,14 @@ export async function verifyRegistrationProof(input: {
       });
       const json = (await res.json().catch(() => null)) as {
         success?: boolean;
-        data?: { customer?: { email?: string; emailVerified?: boolean } };
+        data?: {
+          email?: string;
+          emailVerified?: boolean;
+          customer?: { email?: string; emailVerified?: boolean };
+        };
       } | null;
 
-      const customer = json?.data?.customer;
+      const customer = json?.data?.customer ?? json?.data;
       if (
         res.ok &&
         json?.success &&

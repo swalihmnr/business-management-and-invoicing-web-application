@@ -12,6 +12,8 @@ export interface ICustomer extends Document {
   emailVerificationTokenHash?: string;
   emailVerificationExpiresAt?: Date;
   accountStatus: AccountStatus;
+  suspensionReason?: string;
+  suspendedAt?: Date;
   role: CustomerRole;
   lastLoginAt?: Date;
   createdAt: Date;
@@ -61,6 +63,13 @@ const customerSchema = new Schema<ICustomer>(
       enum: ['pending_verification', 'active', 'suspended', 'deleted'],
       default: 'pending_verification',
       index: true,
+    },
+    suspensionReason: {
+      type: String,
+      maxlength: 500,
+    },
+    suspendedAt: {
+      type: Date,
     },
     role: {
       type: String,

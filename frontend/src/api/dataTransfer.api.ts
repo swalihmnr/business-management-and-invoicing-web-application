@@ -60,7 +60,7 @@ export async function previewDataImport(payload: {
   columnMapping?: Record<string, string>;
   options?: ImportOptionsPayload;
 }): Promise<ImportPreviewResponse> {
-  const res = await apiClient.post('/data-transfer/import/preview', payload);
+  const res = await apiClient.post('/data-transfer/import/preview', payload, { timeout: 120000 });
   return res.data.data;
 }
 
@@ -71,7 +71,7 @@ export async function commitDataImport(payload: {
   columnMapping?: Record<string, string>;
   options?: ImportOptionsPayload;
 }): Promise<ImportCommitResponse> {
-  const res = await apiClient.post('/data-transfer/import/commit', payload);
+  const res = await apiClient.post('/data-transfer/import/commit', payload, { timeout: 120000 });
   return res.data.data;
 }
 
@@ -84,6 +84,7 @@ export async function downloadExportFile(params: {
   const res = await apiClient.get('/data-transfer/export', {
     params,
     responseType: 'blob',
+    timeout: 120000,
   });
 
   const disposition = res.headers['content-disposition'] as string | undefined;

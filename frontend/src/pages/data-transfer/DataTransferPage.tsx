@@ -180,12 +180,17 @@ export const DataTransferPage: React.FC = () => {
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setFileName(file.name);
-    const text = await file.text();
-    setCsvText(text);
-    setColumnMapping({});
-    await runPreview(text, entityType, delimiter, {}, options);
-    e.target.value = '';
+    try {
+      setFileName(file.name);
+      const text = await file.text();
+      setCsvText(text);
+      setColumnMapping({});
+      await runPreview(text, entityType, delimiter, {}, options);
+    } catch (err: any) {
+      toast.error(err?.message || 'Unable to read the selected CSV file');
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleCommitImport = async () => {

@@ -110,6 +110,30 @@ export function evaluateLocalLicenseEntitlement(now: Date = new Date()): Evaluat
 
   const identityPath = path.join(licenseDir, 'device-identity.json');
   const licensePath = path.join(licenseDir, 'license.signed.json');
+  const revokedPath = path.join(licenseDir, 'revocation-state.json');
+
+  if (fs.existsSync(revokedPath)) {
+    try {
+      const revoked = JSON.parse(fs.readFileSync(revokedPath, 'utf8')) as { reason?: string };
+      return {
+        enforced: true,
+        valid: false,
+        reason:
+          revoked.reason?.trim() ||
+          'Your account or license has been suspended or revoked by the administrator.',
+        planCode: null,
+        features: DENIED_FEATURES,
+      };
+    } catch {
+      return {
+        enforced: true,
+        valid: false,
+        reason: 'Your account or license has been suspended or revoked by the administrator.',
+        planCode: null,
+        features: DENIED_FEATURES,
+      };
+    }
+  }
 
   if (!fs.existsSync(identityPath) || !fs.existsSync(licensePath)) {
     return {
@@ -282,7 +306,7 @@ export async function enforceInvoiceCreationInTransaction(
   }
 
   // Acquire row lock on Business so concurrent POST /invoices requests serialize atomically
-  await tx.$executeRaw`SELECT id FROM businesses WHERE id = ${businessId}::uuid FOR UPDATE`;
+  await tx.$executeRaw`SELECT id FROM businesses WHERE id = ${businessId} FOR UPDATE`;
 
   const currentCount = await tx.invoice.count({
     where: {

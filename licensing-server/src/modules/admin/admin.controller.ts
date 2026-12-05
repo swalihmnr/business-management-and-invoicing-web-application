@@ -34,6 +34,23 @@ export async function updateCustomerStatusController(req: Request, res: Response
   res.json(ApiResponse.success('Customer status updated', customer));
 }
 
+export async function deleteCustomerController(req: Request, res: Response) {
+  const rawReason =
+    typeof req.body?.reason === 'string'
+      ? req.body.reason
+      : typeof req.query?.reason === 'string'
+        ? req.query.reason
+        : undefined;
+  const result = await adminService.deleteCustomerAdmin({
+    administratorId: req.customer!.id,
+    customerId: String(req.params.id),
+    reason: rawReason,
+    correlationId: req.correlationId,
+    ipAddress: req.ip,
+  });
+  res.json(ApiResponse.success('Customer deleted permanently', result));
+}
+
 export async function listPlansController(_req: Request, res: Response) {
   const plans = await adminService.listPlansAdmin();
   res.json(ApiResponse.success('Plans', plans));

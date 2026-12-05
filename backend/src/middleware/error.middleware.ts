@@ -46,6 +46,21 @@ export const errorHandler: ErrorRequestHandler = (
   } else if ((err as any)?.code === 'P2002') {
     statusCode = 409;
     message = 'A record with these unique details already exists.';
+  } else if ((err as any)?.code === 'P2003') {
+    statusCode = 400;
+    message = 'Referenced record was not found or is still linked to existing entries.';
+  } else if ((err as any)?.code === 'P2025') {
+    statusCode = 404;
+    message = 'The requested record could not be found.';
+  } else if ((err as any)?.code === 'P2000') {
+    statusCode = 400;
+    message = 'One of the entered values is longer than the allowed limit.';
+  } else if ((err as any)?.code === 'P2023') {
+    statusCode = 400;
+    message = 'Invalid identifier or data format provided.';
+  } else if (err.name === 'PrismaClientValidationError') {
+    statusCode = 400;
+    message = 'Invalid data provided. Please review all required fields.';
   } else if ((err as any)?.code === 'P2021') {
     statusCode = 503;
     message = 'Database tables are not migrated yet. Run `npx prisma migrate deploy` in backend.';
@@ -54,6 +69,8 @@ export const errorHandler: ErrorRequestHandler = (
     logger.error({ err, path: req.path, method: req.method }, 'Unhandled Exception');
     if (env.NODE_ENV === 'development') {
       message = err.message || message;
+    } else {
+      message = 'Something went wrong while completing this request. Please verify your entries and try again.';
     }
   }
 

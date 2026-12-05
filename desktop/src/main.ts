@@ -154,7 +154,7 @@ function waitForBackendHealth(timeoutMs = 20000): Promise<void> {
         }
       });
       req.on('error', retry);
-      req.setTimeout(1000, () => {
+      req.setTimeout(500, () => {
         req.destroy();
         retry();
       });
@@ -163,7 +163,7 @@ function waitForBackendHealth(timeoutMs = 20000): Promise<void> {
       if (Date.now() - start > timeoutMs) {
         resolve(); // Open UI anyway so error state can be displayed
       } else {
-        setTimeout(check, 300);
+        setTimeout(check, 50);
       }
     };
     check();
@@ -295,6 +295,9 @@ async function createWindow(): Promise<void> {
 
   await mainWindow.loadURL(url);
   licenseManager.startBackgroundSync();
+  mainWindow.on('focus', () => {
+    void licenseManager?.syncIfDue(15_000);
+  });
 }
 
 ipcMain.handle('app:version', () => app.getVersion());

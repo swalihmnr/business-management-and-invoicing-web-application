@@ -189,6 +189,32 @@ describe('Backend Password Reset OTP & Session Timer Persistence', () => {
       });
       assert.equal(proof.verifiedVia, 'backend_otp');
       assert.equal(proof.otpRecordId, 'reg-otp-1');
+
+      // Also verify licensingAccessToken acceptance with direct GET /api/customers/me payload shape
+      const origFetch = globalThis.fetch;
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            message: 'Customer profile',
+            data: {
+              id: 'cust-1',
+              email: 'gagihay696@epaiy.com',
+              emailVerified: true,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )) as typeof fetch;
+
+      try {
+        const licProof = await verifyRegistrationProof({
+          email: 'gagihay696@epaiy.com',
+          licensingAccessToken: 'mock-licensing-jwt',
+        });
+        assert.equal(licProof.verifiedVia, 'licensing');
+      } finally {
+        globalThis.fetch = origFetch;
+      }
     } finally {
       setBackendRegistrationOtpDispatcher(sendEmailVerificationOtpEmail);
       (prisma as any).user = origUser;
